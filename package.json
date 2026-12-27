@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^6.0.0",
+    "@fontsource/press-start-2p": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "test": "node --experimental-strip-types tests/game.test.mjs",
+    "build": "tsc --noEmit && vite build",
+    "browser": "node tests/browser.mjs"
+  }
+}
