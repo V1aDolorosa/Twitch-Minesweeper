@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game, defaults } from "../game.ts";
-import { ChatFilter } from "../twitch.ts";
+import { ChatFilter, parseLine, channelName } from "../twitch.ts";
 const setup = (count = 1, c = {}) =>
   new Game(
     Array.from({ length: count }, (_, i) => "Test" + i),
@@ -55,7 +55,7 @@ test("нельзя поставить флаг до первой клетки и
   assert(g.validate(0, g.people[0], true));
   assert.equal(g.first, -1);
 });
-test("обычный флаг на безопасной клетке мешает победе", () => {
+test("флаг на безопасной клетке мешает победе", () => {
   const g = setup(),
     p = g.people[0];
   dig(g, 0);
@@ -64,13 +64,13 @@ test("обычный флаг на безопасной клетке мешае�
   dig(g, 12);
   dig(g, 15);
   assert.equal(g.left, 1);
-  assert.equal(p.damage, 0);
+  assert.equal(p.damage, 1);
   g.act(8, p, true);
   dig(g, 8);
   assert.equal(g.phase, "won");
 });
 test("опасный флаг одинаково взрывается, снятие бесплатно, мина остаётся", () => {
-  const g = setup(2, { danger: true }),
+  const g = setup(2),
     p = g.people[0];
   dig(g, 0);
   for (const i of [9, 8]) {
@@ -86,7 +86,7 @@ test("опасный флаг одинаково взрывается, снят�
   assert.equal(g.cells[10].adj, 3);
 });
 test("повторные установки, две попытки за одну сирену и окончательная смерть", () => {
-  const g = setup(1, { danger: true }),
+  const g = setup(1),
     p = g.people[0];
   dig(g, 0);
   for (let d = 1; d <= 5; d++) {
@@ -151,7 +151,7 @@ test("помощь до истечения таймера, повторная с
   assert.equal(g.people.at(-1).saves, 1);
 });
 test("стример, запрет входа, безопасный флаг и победа", () => {
-  const g = setup(1, { danger: true });
+  const g = setup(1);
   dig(g, 0);
   dig(g, 9);
   g.tick(60);
@@ -191,7 +191,7 @@ test("повторы, поднятие руки, уход, новичок и п�
   assert.equal(g.first, 0);
 });
 test("штраф за сброс без новых травм с ограничением в 50%", () => {
-  const g = setup(3, { danger: true });
+  const g = setup(3);
   dig(g, 0);
   g.act(8, g.people[0], true);
   g.start(g.config, true);
@@ -202,23 +202,92 @@ test("штраф за сброс без новых травм с огранич�
   assert.equal(g.black, 50);
   assert.equal(g.people[0].damage, 1);
 });
-test("Twitch фильтрует сообщения другого канала, эхо стримера и дубли", () => {
-  const seen = [],
-    f = new ChatFilter(),
-    e = {
-      message_id: "abc",
-      chatter_user_id: "89",
-      chatter_user_name: "Лиса",
-      broadcaster_user_id: "1",
-      message: { text: " !PLAY " },
-    };
-  for (const msg of [
-    e,
-    e,
-    { ...e, message_id: "b", source_broadcaster_user_id: "2" },
-    { ...e, message_id: "с", chatter_user_id: "1" },
-    { ...e, message_id: "d", message: { text: "!play 123" } },
+import { cleanMessage } from "../speech.ts";
+test("Гостевой вход принимает только ник, разбирает приглашение, проверку связи и ROOMSTATE", () => {
+  assert.equal(channelName("  #TwitchDev "), "twitchdev");
+  for (const name of [
+    "",
+    "Твич",
+    "a b",
+    "a\nJOIN #b",
+    "https://twitch.tv/stream",
+    "@".repeat(26),
   ])
-    f.receive(msg, "1", (...a) => seen.push(a));
-  assert.deepEqual(seen, [["Лиса", "!play", "twitch:89"]]);
+    assert.equal(channelName(name), "");
+  assert.equal(parseLine(":tmi.twitch.tv 001 justin :Hi").command, "001");
+  assert.equal(parseLine("PING :tmi.twitch.tv").text, "tmi.twitch.tv");
+  assert.equal(
+    parseLine("@room-id=1 :tmi.twitch.tv ROOMSTATE #foo").tags["room-id"],
+    "1",
+  );
+});
+test("Twitch отбрасывает чужие каналы, дубли, стримера и чужие команды, сохраняет текст", () => {
+  const seen = [],
+    removed = [],
+    f = new ChatFilter(),
+    profile = { login: "test", id: "1" };
+  const push = (id, text, user = 89, extra = "", channel = "test") => {
+    const line = parseLine(
+      `@id=${id};display-name=Лиса;room-id=1;user-id=${user}${extra} :lisa!lisa@host PRIVMSG #${channel} :${text}`,
+    );
+    f.receive(
+      line,
+      profile,
+      (...a) => seen.push(a),
+      () => {},
+    );
+  };
+  push("a", " !PLAY ");
+  push("a", "!leave");
+  push("b", "!play", 89, ";source-room-id=2");
+  push("c", "!play", 1);
+  push("d", "!play 123");
+  push("e", "!me", 89, "", "other");
+  push("f", "Ого: я ещё тут!");
+  assert.deepEqual(seen, [
+    ["Лиса", "!play", "twitch:89", "a"],
+    ["Лиса", "Ого: я ещё тут!", "twitch:89", "f"],
+  ]);
+  for (const raw of [
+    "@target-msg-id=f :tmi.twitch.tv CLEARMSG #test :Ого: я ещё тут!",
+    "@target-user-id=89 :tmi.twitch.tv CLEARCHAT #test :lisa",
+    ":tmi.twitch.tv CLEARCHAT #test",
+  ]) {
+    f.receive(
+      parseLine(raw),
+      profile,
+      () => {},
+      (...a) => removed.push(a),
+    );
+  }
+  assert.deepEqual(removed, [[undefined, "f"], ["twitch:89"], [undefined]]);
+});
+test("Текст облачка ограничен, без команд, ссылок, повтора символов и невидимых переносов", () => {
+  assert.equal(cleanMessage("   привет!\nКак\u202eдела?"), "привет! Как дела?");
+  assert.equal(Array.from(cleanMessage("🌟🌙".repeat(35))).length, 64);
+  for (const msg of [
+    "!play",
+    "!rules",
+    "www.test.ru",
+    "аааааааааааааа",
+    "тут https://domain.test",
+    "/ban",
+  ])
+    assert.equal(cleanMessage(msg), "");
+});
+test("Мрачность следует за потерями и сиренами, сохраняется между полями и сбрасывается с сессией", () => {
+  const g = setup(1);
+  assert.equal(g.mood, 0);
+  dig(g, 0);
+  g.act(8, g.available[0], true);
+  assert.equal(g.mood, 1);
+  dig(g, 9);
+  assert.equal(g.mood, 2);
+  g.command("Test0", "!play");
+  g.close();
+  dig(g, 13);
+  assert.equal(g.mood, 3);
+  g.start();
+  assert.equal(g.mood, 3);
+  assert.equal(setup().mood, 0);
 });

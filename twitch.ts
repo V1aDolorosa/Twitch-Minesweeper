@@ -1,269 +1,200 @@
-// One broadcaster, one read-only chat subscription. OAuth tokens live only in this tab.
-const auth = "https://id.twitch.tv/oauth2/";
-const api = "https://api.twitch.tv/helix/";
-const endpoint = "wss://eventsub.wss.twitch.tv/ws";
-const scope = "user:read:chat";
-const encode = (arr: Uint8Array) =>
-  btoa(String.fromCharCode(...arr))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-const nonce = () => encode(crypto.getRandomValues(new Uint8Array(32)));
+// Public chat, read only. A socket isn't ready until the room confirms its ID.
 export type Profile = { id: string; login: string; profile_image_url: string };
-export type ViewerCommand = (name: string, cmd: string, key: string) => void;
+export type ViewerMessage = (
+  name: string,
+  text: string,
+  key: string,
+  id: string,
+) => void;
+type Remove = (key?: string, id?: string) => void;
+export function channelName(input: string) {
+  const login = input.trim().replace(/^[@#]/, "").toLowerCase();
+  return /^[a-z0-9_]{1,25}$/.test(login) ? login : "";
+}
+export function parseLine(line: string) {
+  const match =
+    /^(?:@([^ ]+) )?(?::([^ ]+) )?(\w+)(?: ([^ :]+))?(?: [^:]*)?(?: :(.*))?$/.exec(
+      line,
+    );
+  if (!match) return;
+  const [, meta, prefix, command, target] = match;
+  const tags: Record<string, string> = Object.create(null);
+  for (const entry of meta?.split(";") || []) {
+    const at = entry.indexOf("=");
+    if (at > 0)
+      tags[entry.slice(0, at)] = entry
+        .slice(at + 1)
+        .replace(/\\([s:\\rn])/g, (_, ch) =>
+          ch === ":" ? ";" : ch === "\\" ? "\\" : " ",
+        );
+  }
+  return {
+    tags,
+    command,
+    target,
+    text: match[5] || "",
+    login: prefix?.split("!")[0],
+  };
+}
+type Line = NonNullable<ReturnType<typeof parseLine>>;
 export class ChatFilter {
   seen = new Set<string>();
-  receive(event: any, channel: string, send: ViewerCommand) {
-    const id = event?.message_id;
+  receive(event: Line, channel: Profile, send: ViewerMessage, remove: Remove) {
+    const { command, tags: t, target, login } = event;
     if (
+      target !== "#" + channel.login ||
+      (t["room-id"] && t["room-id"] !== channel.id) ||
+      (t["source-room-id"] && t["source-room-id"] !== channel.id)
+    )
+      return;
+    if (command === "CLEARMSG" && t["target-msg-id"])
+      return remove(undefined, t["target-msg-id"]);
+    if (command === "CLEARCHAT")
+      return remove(
+        t["target-user-id"] ? "twitch:" + t["target-user-id"] : undefined,
+      );
+    const id = t.id,
+      uid = t["user-id"];
+    if (
+      command !== "PRIVMSG" ||
       !id ||
-      event.broadcaster_user_id !== channel ||
-      !event.chatter_user_id ||
-      event.chatter_user_id === channel ||
-      (event.source_broadcaster_user_id &&
-        event.source_broadcaster_user_id !== channel) ||
+      !uid ||
+      uid === channel.id ||
       this.seen.has(id)
     )
       return;
-    const command = String(event.message?.text).trim().toLowerCase();
-    if (!["!play", "!leave", "!me"].includes(command)) return;
+    const message = event.text.trim();
+    if (
+      !message ||
+      (message.startsWith("!") && !/^!(play|me|leave)$/i.test(message))
+    )
+      return;
     this.seen.add(id);
     if (this.seen.size > 2000)
       this.seen.delete(this.seen.values().next().value!);
+    const name = t["display-name"];
     send(
-      event.chatter_user_name || event.chatter_user_login,
-      command,
-      "twitch:" + event.chatter_user_id,
+      /^[\p{L}\p{M}\p{N}_-]{1,30}$/u.test(name || "") ? name : login,
+      message.startsWith("!") ? message.toLowerCase() : message,
+      "twitch:" + uid,
+      id,
     );
+  }
+}
+async function loadAvatar(profile: Profile) {
+  try {
+    const response = await fetch(
+      "https://decapi.me/twitch/avatar/" + profile.login,
+      {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+    if (!response.ok) return;
+    const url = new URL((await response.text()).trim());
+    if (url.origin === "https://static-cdn.jtvnw.net")
+      profile.profile_image_url = url.href;
+  } catch {
+    /* The local portrait stays available offline. */
   }
 }
 export class Twitch {
   profile?: Profile;
-  status = "Чат отключён";
   connected = false;
   private filter = new ChatFilter();
-  private version = 0;
-  private sockets = new Set<WebSocket>();
-  private popup: Window | null = null;
-  private cleanup = () => {};
-  private token = "";
-  private client = "";
-  private hourly = 0;
+  private ws?: WebSocket;
   private retry = 0;
   private failures = 0;
+  private stop = () => {};
   private update: () => void;
-  private send: ViewerCommand;
-  constructor(update: () => void, send: ViewerCommand) {
+  private send: ViewerMessage;
+  private remove: Remove;
+  constructor(update: () => void, send: ViewerMessage, remove: Remove) {
     this.update = update;
     this.send = send;
+    this.remove = remove;
   }
-  private report(s: string, connected = false) {
-    this.status = s;
-    this.connected = connected;
-    this.update();
-  }
-  disconnect(message = "Чат отключён") {
-    this.version++;
-    this.cleanup();
-    this.popup?.close();
-    for (const ws of this.sockets) ws.close();
-    this.sockets.clear();
-    clearInterval(this.hourly);
+  disconnect() {
     clearTimeout(this.retry);
-    this.token = "";
+    this.stop();
+    this.connected = false;
     this.profile = undefined;
-    this.failures = 0;
-    this.report(message);
   }
-  async connect(client: string) {
-    this.disconnect();
-    const version = this.version;
-    this.client = client;
-    const popup = (this.popup = window.open(
-      "about:blank",
-      "twitch-login",
-      "popup,width=550,height=740",
-    ));
-    if (!popup) return this.report("Разреши всплывающие окна и повтори вход");
-    this.report("Ожидаю разрешения Twitch…");
-    const redirect_uri = location.origin + "/auth.html",
-      state = nonce(),
-      verifier = nonce();
-    try {
-      const challenge = encode(
-        new Uint8Array(
-          await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(verifier),
-          ),
-        ),
-      );
-      if (version !== this.version) return;
-      const listener = (e: MessageEvent) => {
-        if (
-          e.source !== popup ||
-          e.origin !== location.origin ||
-          e.data?.type !== "twitch" ||
-          e.data.state !== state
-        )
-          return;
-        this.cleanup();
-        if (!e.data.code) return this.disconnect("Вход отменён");
-        void this.login(
-          version,
-          new URLSearchParams({
-            client_id: client,
-            code: e.data.code,
-            code_verifier: verifier,
-            grant_type: "authorization_code",
-            redirect_uri,
-          }),
-        );
+  connect(login: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const ws = (this.ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443"));
+      let timeout = window.setTimeout(() => ws.close(), 12000),
+        joined = false;
+      const watch = () => {
+        clearTimeout(timeout);
+        timeout = window.setTimeout(() => ws.close(), 360000);
       };
-      window.addEventListener("message", listener);
-      const timer = window.setInterval(() => {
-        if (popup.closed) this.disconnect("Окно входа закрыто");
-      }, 1000);
-      this.cleanup = () => {
-        clearInterval(timer);
-        window.removeEventListener("message", listener);
+      this.stop = () => {
+        clearTimeout(timeout);
+        this.ws = undefined;
+        ws.close();
+        resolve(false);
       };
-      popup.location.href =
-        auth +
-        "authorize?" +
-        new URLSearchParams({
-          client_id: client,
-          redirect_uri,
-          scope,
-          state,
-          response_type: "code",
-          code_challenge: challenge,
-          code_challenge_method: "S256",
-        });
-    } catch {
-      this.disconnect("Не удалось начать вход. Открой игру на localhost.");
-    }
-  }
-  private get headers() {
-    return { "Client-Id": this.client, Authorization: "Bearer " + this.token };
-  }
-  private async validate() {
-    const r = await fetch(auth + "validate", {
-      headers: { Authorization: "OAuth " + this.token },
-      signal: AbortSignal.timeout(10000),
+      ws.onopen = () => {
+        if (this.ws !== ws) return;
+        ws.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
+        ws.send("NICK justinfan" + Math.floor(100000 + Math.random() * 800000));
+      };
+      ws.onclose = () => {
+        if (this.ws !== ws) return;
+        clearTimeout(timeout);
+        this.ws = undefined;
+        this.connected = false;
+        resolve(false);
+        if (this.profile) {
+          this.update();
+          this.retry = window.setTimeout(
+            () => void this.connect(login),
+            Math.min(30000, 1200 * 2 ** this.failures++),
+          );
+        }
+      };
+      ws.onmessage = (e) => {
+        if (this.ws !== ws) return;
+        for (const raw of String(e.data).split(/\r?\n/)) {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          const line = parseLine(raw);
+          if (!line) continue;
+          if (joined) watch();
+          const { command, target, text, tags } = line;
+          if (command === "PING") ws.send("PONG :" + text);
+          else if (command === "001") ws.send("JOIN #" + login);
+          else if (command === "RECONNECT" || (!joined && command === "NOTICE"))
+            ws.close();
+          else if (
+            !joined &&
+            command === "ROOMSTATE" &&
+            target === "#" + login &&
+            tags["room-id"]
+          ) {
+            if (this.profile && this.profile.id !== tags["room-id"]) {
+              ws.close();
+              return;
+            }
+            const profile = (this.profile ??= {
+              login,
+              id: tags["room-id"],
+              profile_image_url: "",
+            });
+            this.connected = joined = true;
+            this.failures = 0;
+            watch();
+            resolve(true);
+            this.update();
+            if (!profile.profile_image_url)
+              void loadAvatar(profile).then(() => {
+                if (this.profile === profile) this.update();
+              });
+          } else if (joined)
+            this.filter.receive(line, this.profile!, this.send, this.remove);
+        }
+      };
     });
-    if (!r.ok) throw Error();
-    const a = await r.json();
-    if (a.client_id !== this.client || !a.scopes?.includes(scope) || !a.user_id)
-      throw Error();
-    return a.user_id;
-  }
-  private async login(v: number, body: URLSearchParams) {
-    this.report("Подключаю канал…");
-    try {
-      const r = await fetch(auth + "token", {
-        method: "POST",
-        body,
-        signal: AbortSignal.timeout(15000),
-      });
-      const result = await r.json();
-      if (v !== this.version) return;
-      if (!r.ok || !result.access_token) throw Error();
-      this.token = result.access_token;
-      const id = await this.validate();
-      if (v !== this.version) return;
-      const user = await fetch(api + "users", {
-        headers: this.headers,
-        signal: AbortSignal.timeout(12000),
-      });
-      const profile = (await user.json()).data?.[0];
-      if (v !== this.version) return;
-      if (!user.ok || profile?.id !== id) throw Error();
-      this.profile = profile;
-      this.hourly = window.setInterval(
-        () =>
-          this.validate().catch(() => {
-            if (this.version === v) this.disconnect("Повтори вход в Twitch");
-          }),
-        3600000,
-      );
-      this.open(v);
-    } catch {
-      if (v === this.version)
-        this.disconnect(
-          "Ошибка входа. Проверь Client ID, адрес возврата и сеть.",
-        );
-    }
-  }
-  private open(v: number, url = endpoint, old?: WebSocket) {
-    if (v !== this.version) return;
-    const ws = new WebSocket(url);
-    this.sockets.add(ws);
-    let ttl = 15000,
-      watchdog = window.setTimeout(() => ws.close(), ttl);
-    const ready = () => {
-      this.failures = 0;
-      this.report("Чат подключён · " + this.profile!.login, true);
-    };
-    ws.onmessage = async (e) => {
-      if (v !== this.version || !this.sockets.has(ws)) return;
-      const { metadata, payload } = JSON.parse(e.data);
-      const type = metadata.message_type,
-        session = payload.session;
-      if (type === "session_welcome")
-        ttl = ((session.keepalive_timeout_seconds || 10) + 4) * 1000;
-      clearTimeout(watchdog);
-      watchdog = window.setTimeout(() => ws.close(), ttl);
-      if (type === "session_welcome") {
-        if (old) {
-          this.sockets.delete(old);
-          old.close();
-          ready();
-          return;
-        }
-        const id = this.profile!.id;
-        try {
-          const r = await fetch(api + "eventsub/subscriptions", {
-            method: "POST",
-            signal: AbortSignal.timeout(9500),
-            headers: { ...this.headers, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              type: "channel.chat.message",
-              version: "1",
-              condition: { broadcaster_user_id: id, user_id: id },
-              transport: { method: "websocket", session_id: session.id },
-            }),
-          });
-          if (v !== this.version || !this.sockets.has(ws)) return;
-          if (r.ok) ready();
-          else if (r.status === 401 || r.status === 403)
-            this.disconnect("Нет доступа к чату. Повтори вход.");
-          else ws.close();
-        } catch {
-          ws.close();
-        }
-      } else if (
-        type === "notification" &&
-        metadata.subscription_type === "channel.chat.message"
-      ) {
-        this.filter.receive(payload.event, this.profile!.id, this.send);
-      } else if (type === "session_reconnect") {
-        const next = new URL(session.reconnect_url);
-        if (next.protocol === "wss:" && next.hostname.endsWith(".twitch.tv"))
-          this.open(v, next.href, ws);
-        else ws.close();
-      } else if (type === "revocation")
-        this.disconnect("Twitch отозвал доступ. Повтори вход.");
-    };
-    ws.onclose = () => {
-      clearTimeout(watchdog);
-      if (!this.sockets.delete(ws) || v !== this.version || this.sockets.size)
-        return;
-      this.report("Связь потеряна. Переподключаюсь…");
-      this.retry = window.setTimeout(
-        () => this.open(v),
-        Math.min(30000, 1000 * 2 ** this.failures++),
-      );
-    };
   }
 }

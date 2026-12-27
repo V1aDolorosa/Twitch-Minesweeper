@@ -73,8 +73,48 @@ class Mixer {
     src.connect(filter).connect(v).connect(this.fx!);
     src.start();
   }
+  private ambience?: GainNode;
+  private ambienceLevel = 0;
+  atmosphere(level: number) {
+    const ctx = this.ctx;
+    if (!ctx || this.ambienceLevel === level) return;
+    this.ambienceLevel = level;
+    if (!this.ambience) {
+      const gain = (this.ambience = ctx.createGain());
+      gain.gain.value = 0;
+      gain.connect(this.score!);
+      for (const frequency of [65, 65.27, 98]) {
+        const osc = ctx.createOscillator();
+        osc.frequency.value = frequency;
+        osc.connect(gain);
+        osc.start();
+      }
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const wind = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter(),
+        lfo = ctx.createOscillator(),
+        sweep = ctx.createGain();
+      wind.buffer = buf;
+      wind.loop = true;
+      lfo.frequency.value = 0.073;
+      sweep.gain.value = 330;
+      filter.frequency.value = 440;
+      filter.Q.value = 4;
+      lfo.connect(sweep).connect(filter.frequency);
+      wind.connect(filter).connect(gain);
+      lfo.start();
+      wind.start();
+    }
+    this.ambience.gain.setTargetAtTime(
+      [0, 0.009, 0.029, 0.052][level],
+      ctx.currentTime,
+      level ? 0.62 : 0.08,
+    );
+  }
   pop(loud = false) {
-    this.noise(loud ? 0.83 : 0.44, 1, 1450);
+    this.noise(loud ? 0.83 : 0.44, 1, 1450 - this.ambienceLevel * 225);
     this.tone(loud ? 120 : 225, 30, 0.55, 0.42, 0, "triangle");
     if (Math.random() < 0.54)
       this.tone(1050, 420, 0.29, 0.12, 0.07, "triangle");

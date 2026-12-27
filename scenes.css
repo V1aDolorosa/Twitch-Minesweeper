@@ -1,0 +1,659 @@
+/* Startup and instructions */
+#modal.start:not(:empty) {
+  background: #008080;
+}
+#modal:has(#connect) .popup,
+#modal:has(#manual) .popup {
+  width: 864px;
+  box-shadow:
+    inset 4px 4px white,
+    inset -4px -4px #777,
+    5px 5px #111;
+}
+#modal:has(#connect) .inside {
+  padding: 9px 18px 19px;
+  font: 700 32px/1.1 "Pixelify Sans";
+}
+#modal:has(#connect) .title {
+  font-size: 35px;
+}
+#modal:has(#connect) .title .ico {
+  width: 39px;
+  height: 39px;
+  margin-right: 4px;
+}
+#modal:has(#connect) .title button {
+  margin-left: auto;
+}
+#connect .splash {
+  display: block;
+  width: 100%;
+}
+.spark {
+  transform-origin: 466px 29px;
+  animation: spark 0.46s steps(3) infinite;
+}
+.runner {
+  animation: bounceRunner 0.58s ease-in-out alternate infinite;
+}
+@keyframes bounceRunner {
+  to {
+    translate: 2px -6px;
+    rotate: 0.2deg;
+  }
+}
+@keyframes spark {
+  to {
+    rotate: 90deg;
+    scale: 0.76;
+  }
+}
+#connect input {
+  width: 100%;
+  height: 51px;
+  display: block;
+  padding: 4px 12px;
+  caret-color: #000078;
+}
+#connect .row {
+  gap: 14px;
+  margin-top: 22px;
+}
+#connect button {
+  font: inherit;
+  flex: 1;
+  gap: 18px;
+  height: 69px;
+  color: #101010;
+}
+#connect button:disabled {
+  color: #666;
+}
+#connect .ico {
+  width: 45px;
+  height: 45px;
+}
+#connect .ico.twitch path:first-child {
+  fill: #6b21c9;
+  stroke: none;
+}
+#connect .ico.twitch path:last-child {
+  stroke: #6b21c9;
+}
+#connect:has(input:focus) #go {
+  outline: 2px dotted #222;
+  outline-offset: -9px;
+}
+#status:not(:empty) {
+  font: 22px Arial;
+  margin-top: 12px;
+  color: #860606;
+}
+#manual .rule {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 17px;
+}
+#manual .rule .ico {
+  width: 49px;
+  height: 49px;
+  margin: auto;
+}
+#manual p {
+  margin: 0;
+}
+#manual b {
+  color: #000078;
+}
+#manual .row {
+  justify-content: space-between;
+  margin-top: 14px;
+}
+#manual button {
+  font: 700 28px "Pixelify Sans";
+  min-width: 225px;
+}
+#manual .keys {
+  border-top: 2px groove white;
+  padding-top: 12px;
+  font-size: 20px;
+}
+#bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+#stage:has(#modal:not(:empty)) #bubbles,
+#stage:has(#scene:not(:empty)) #bubbles {
+  display: none;
+}
+.thought {
+  position: absolute;
+  max-width: 276px;
+  min-width: 76px;
+  text-align: center;
+  padding: 8px 17px;
+  border-radius: 26px 23px 21px 24px;
+  border: 3px solid #131313;
+  background: white;
+  color: #111;
+  overflow-wrap: anywhere;
+  box-shadow: 2px 3px #0004;
+  font: bold 22px/1.12 Arial;
+}
+.thought::before,
+.thought::after {
+  content: "";
+  position: absolute;
+  border: 2px solid currentColor;
+  background: inherit;
+  width: 12px;
+  height: 10px;
+  border-radius: 50%;
+  left: var(--tailX);
+  top: var(--tailY);
+  translate: -50% -50%;
+}
+.thought::after {
+  width: 5px;
+  height: 5px;
+  left: var(--dotX);
+  top: var(--dotY);
+}
+.thought[data-who]::after {
+  content: attr(data-who);
+  background: black;
+  color: white;
+  left: 50%;
+  top: -1px;
+  translate: -50% -90%;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 0;
+  font: 700 19px "Pixelify Sans";
+  width: max-content;
+  max-width: 210px;
+  height: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thought.ghost {
+  color: #494949;
+  background: #edededeb;
+  border: 3px dashed #555;
+  box-shadow: 0 0 11px white;
+  font-style: italic;
+}
+.thought.chosen {
+  border-color: #000078;
+  color: #000078;
+}
+.thought.typing {
+  letter-spacing: 4px;
+  animation: dots 0.18s alternate infinite;
+}
+@keyframes dots {
+  to {
+    translate: 0 -4px;
+  }
+}
+#stage .speaking .head {
+  animation: speak 0.24s steps(2) infinite alternate;
+  transform-origin: 0 0;
+}
+#stage .speaking .fallen:not(.dead) .pose {
+  translate: 1px -5px;
+  rotate: 18deg;
+  transform-origin: 55px 69px;
+}
+#stage .speaking .dead .head {
+  animation: ghost 0.85s alternate ease-in-out infinite;
+}
+@keyframes speak {
+  to {
+    rotate: -6deg;
+    translate: 0 -3px;
+  }
+}
+@keyframes ghost {
+  to {
+    opacity: 0.64;
+    translate: 12px 0;
+  }
+}
+/* Each setback changes the room a little. The number palette stays untouched. */
+#stage {
+  transition:
+    background-color 1.4s,
+    box-shadow 1.4s;
+}
+#stage[data-mood="1"] {
+  background: #bbb;
+  box-shadow: inset 0 0 75px #0001;
+}
+#stage[data-mood="2"] {
+  background: #a2a2a2;
+  box-shadow: inset 0 0 125px #0006;
+}
+#stage[data-mood="3"] {
+  background: #767676;
+  box-shadow: inset 0 0 170px #000b;
+}
+#stage[data-mood="3"] #reserve {
+  color: white;
+  text-shadow: 1px 2px #111;
+}
+#stage[data-mood="3"] #reserve button:not(.person) {
+  color: #111;
+}
+#stage[data-mood="3"] header {
+  background: #090934;
+}
+#stage[data-mood="3"] .person .head {
+  animation-duration: 5.7s;
+}
+#stage:is([data-mood="2"], [data-mood="3"])
+  .person:not(.picked, .watching, .newcomer):hover
+  .stick {
+  translate: 11px 3px;
+  rotate: 7deg;
+  scale: 0.96;
+}
+#stage[data-mood="3"]
+  .person:nth-child(4n + 2):not(.picked, .watching, .newcomer):hover
+  .stick {
+  transform-origin: 50% 70%;
+  animation: pretend 1.72s both;
+}
+@keyframes pretend {
+  0% {
+    rotate: 0deg;
+  }
+  15%,
+  70% {
+    rotate: 79deg;
+    translate: 0 12px;
+  }
+  80% {
+    rotate: 60deg;
+  }
+  100% {
+    rotate: 75deg;
+    translate: 0 12px;
+  }
+}
+#stage[data-mood="3"] .person:nth-child(4n + 2):hover .head {
+  animation: peek 1.72s both;
+}
+@keyframes peek {
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  80% {
+    translate: -8px 0;
+    rotate: 8deg;
+  }
+}
+#stage[data-mood="0"] .person:nth-child(4n + 1):hover .stick {
+  animation: jump 0.42s ease-in-out;
+}
+@keyframes jump {
+  40% {
+    translate: 0 -16px;
+    rotate: -6deg;
+  }
+  70% {
+    rotate: 5deg;
+  }
+}
+.person .head,
+#cursor .head {
+  transform-origin: 0 0;
+}
+#stage .person.watching .head {
+  animation: stare 0.33s ease-out both;
+  animation-delay: calc(0.35s + var(--entered));
+}
+@keyframes stare {
+  to {
+    rotate: var(--turn);
+    translate: var(--lean) 0;
+  }
+}
+#stage .newcomer .stick {
+  animation: enter 0.8s both var(--entered);
+}
+#stage .newcomer .leg {
+  animation: walk 0.12s 6 alternate var(--entered);
+  transform-origin: 50px 72px;
+}
+#stage .newcomer .leg.alt {
+  animation-direction: alternate-reverse;
+}
+#stage .newcomer .hello {
+  animation: grin 1.6s steps(1) both var(--entered);
+}
+#stage .newcomer .realise {
+  animation: realise 1.6s steps(1) both var(--entered);
+}
+#stage .newcomer .head {
+  animation: lookAround 2.45s both var(--entered);
+}
+@keyframes enter {
+  from {
+    translate: 380px -30px;
+    rotate: -21deg;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  55% {
+    translate: 33px -2px;
+    rotate: -18deg;
+  }
+  75% {
+    translate: -5px -9px;
+    rotate: 8deg;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+@keyframes grin {
+  0% {
+    opacity: 1;
+  }
+  89%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes realise {
+  0% {
+    opacity: 0;
+  }
+  89%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes lookAround {
+  32%,
+  50% {
+    rotate: -16deg;
+  }
+  59%,
+  67% {
+    rotate: 14deg;
+  }
+  82%,
+  100% {
+    rotate: 0deg;
+    translate: 0 4px;
+  }
+}
+#cards.brace .head {
+  animation-play-state: paused;
+}
+.shake #cards .stick {
+  animation: flinch 0.39s ease-out both;
+}
+.shake #cards .person:nth-child(3n) .stick {
+  animation-delay: 55ms;
+}
+@keyframes flinch {
+  19% {
+    rotate: 15deg;
+    translate: 23px -14px;
+  }
+  51% {
+    translate: 14px 0;
+    scale: 0.89;
+  }
+  100% {
+    translate: 6px 0;
+  }
+}
+#cards.duck .person:nth-child(-n + 8) .stick {
+  animation: duck 0.48s;
+}
+@keyframes duck {
+  27%,
+  63% {
+    scale: 1.04 0.59;
+    translate: 0 28px;
+  }
+}
+#cursor .dread,
+#cursor:is(.gulp, .afraid) .expression {
+  display: none;
+}
+#cursor:is(.gulp, .afraid) .dread {
+  display: block;
+}
+#cursor.afraid .pose {
+  animation: shiver 0.097s steps(2) infinite alternate;
+}
+@keyframes shiver {
+  from {
+    translate: -1.6px 0;
+  }
+  to {
+    translate: 1.6px 1.2px;
+  }
+}
+#cursor.afraid .crawl .tool {
+  animation: slip 1.64s both;
+  transform-origin: 55px 34px;
+}
+@keyframes slip {
+  42%,
+  53% {
+    rotate: 27deg;
+    translate: 0 8px;
+  }
+  74% {
+    translate: 1px -4px;
+  }
+}
+#cursor.gulp .head {
+  animation: gulp 0.18s both;
+}
+@keyframes gulp {
+  to {
+    scale: 1.22;
+    rotate: 0deg;
+  }
+}
+.piece {
+  position: absolute;
+  width: 44px;
+  translate: -50% -50%;
+}
+.piece svg {
+  width: 100%;
+  height: auto;
+}
+.business {
+  position: absolute;
+  width: 50px;
+  top: 104px;
+  left: 96px;
+  animation: business 2.3s both;
+  pointer-events: none;
+}
+.business.tape {
+  width: 169px;
+  top: 37px;
+  transform-origin: 0 50%;
+  animation-name: measure;
+  z-index: 2;
+}
+.business.bandage {
+  width: 63px;
+  left: 63px;
+  top: 50px;
+  rotate: -10deg;
+}
+@keyframes business {
+  0%,
+  100% {
+    opacity: 0;
+    translate: 0 25px;
+  }
+  15%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  54% {
+    rotate: 10deg;
+  }
+}
+@keyframes measure {
+  0%,
+  100% {
+    scale: 0 1;
+  }
+  30%,
+  72% {
+    scale: 1 1;
+  }
+}
+.streak {
+  position: absolute;
+  height: 4px;
+  background: #a21616;
+  transform-origin: left center;
+  animation: dragging 1.8s both;
+}
+@keyframes dragging {
+  0% {
+    scale: 0 1;
+  }
+  52% {
+    scale: 1 1;
+    opacity: 0.65;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* The head extends into the next tile, below digits and above the crater. */
+.cell.occupied .body svg {
+  position: absolute;
+  overflow: visible;
+  width: min(190%, 185px);
+  height: min(190%, 185px);
+  left: 50%;
+  bottom: 47%;
+  transform: translate(-50%, 50%) scaleX(var(--turn));
+  filter: drop-shadow(0 1px 1px #fffd);
+}
+.cell.occupied:not(.crater) .body svg {
+  left: 32%;
+  bottom: 44%;
+  width: min(164%, 167px);
+  height: min(164%, 167px);
+}
+.cell.occupied .body small {
+  max-width: 145%;
+  font: 700 clamp(12px, calc(var(--cell) * 0.245), 21px) / 1.07 Arial;
+  background: #eee;
+  color: #131313;
+  bottom: -13%;
+  padding: 0 3px;
+  border: 1px solid #444;
+}
+.cell.occupied:hover .body {
+  z-index: 4;
+}
+.cell.occupied.marked .body svg {
+  transform: translate(-50%, 50%);
+  left: 39%;
+}
+.cell.occupied.marked .value {
+  translate: 31% -24%;
+  scale: 0.59;
+  z-index: 5;
+  filter: drop-shadow(1px 1px white) drop-shadow(-1px -1px white);
+}
+.cell.occupied .body:not(:last-of-type) small {
+  border-color: #777;
+}
+.cell.occupied:has(.body:nth-last-of-type(n + 4)) .body small {
+  font-size: 12px;
+}
+.cell.occupied:has(.body:nth-last-of-type(n + 4)) .body {
+  translate: 0 calc((var(--j) - 1) * -23%);
+}
+.cell.occupied:has(.body:nth-last-of-type(n + 4)) .body small {
+  z-index: 3;
+}
+.cell.occupied .body:has(.dead) small {
+  color: white;
+  background: #141414;
+}
+.cell.occupied:hover .body small {
+  max-width: 245%;
+  color: white;
+  background: #000078;
+}
+.cell.occupied .body {
+  translate: calc(var(--j) * -10%) calc(var(--j) * -37%);
+}
+.cell:not(.closed, .n0, .crater, .black) .value {
+  text-shadow:
+    -2px -2px #c6c6c6,
+    2px 2px #c6c6c6,
+    2px -2px #c6c6c6,
+    -2px 2px #c6c6c6;
+}
+.cell > .relic {
+  position: absolute;
+  width: 45%;
+  height: 45%;
+  left: -3%;
+  bottom: -1%;
+  pointer-events: none;
+  z-index: 1;
+}
+.cell.occupied > .relic {
+  width: 58%;
+  height: 58%;
+  left: 58%;
+  bottom: 0;
+}
+.cell.occupied .trace {
+  inset: 57% 13% 14% 6%;
+  opacity: 0.95;
+}
+.cell > .relic.thumb {
+  rotate: 11deg;
+  transform-origin: 50% 96%;
+}
+#stage.alarm .fallen:not(.dead) .pose {
+  animation: stillHere 1.5s infinite;
+  transform-origin: 55px 75px;
+}
+@keyframes stillHere {
+  55% {
+    rotate: 11deg;
+    translate: 0 -6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage *,
+  #stage *::before,
+  #stage *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+}

@@ -2,7 +2,6 @@ export const defaults = {
   size: 9,
   mines: 10,
   black: 15,
-  danger: false,
   seconds: 60,
   seed: "",
 };
@@ -56,6 +55,7 @@ export type Cell = {
   flag: boolean;
   fallen: Player[];
   debris: number;
+  souvenir?: "arm" | "leg" | "crutch" | "thumb";
 };
 export class Game {
   people: Player[] = [];
@@ -69,6 +69,15 @@ export class Game {
   wins = 0;
   penalty = 0;
   detonated = 0;
+  alarms = 0;
+  get mood() {
+    const weight =
+      this.people.reduce((s, p) => s + p.damage + (p.dead ? 3 : 0), 0) +
+      this.alarms * 3 +
+      this.wins * 2 +
+      this.penalty / 5;
+    return weight >= 14 ? 3 : weight >= 6 ? 2 : weight >= 1 ? 1 : 0;
+  }
   cells: Cell[] = [];
   phase: "crew" | "alarm" | "solo" | "won" | "lost" | "credits" = "crew";
   time = 0;
@@ -168,6 +177,7 @@ export class Game {
   }
   checkReserve() {
     if (this.phase === "crew" && !this.available.length) {
+      this.alarms++;
       this.phase = "alarm";
       this.time = this.config.seconds;
     }
@@ -234,7 +244,7 @@ export class Game {
     p.moves++;
     if (flag) {
       c.flag = true;
-      if (this.solo || !this.config.danger) return "flag";
+      if (this.solo) return "flag";
     } else if (c.mine) {
       c.open = true;
       this.detonated++;
@@ -248,6 +258,18 @@ export class Game {
         return "boom";
       }
       p.damage = flag ? p.damage + 1 : Math.max(4, p.damage + 1);
+      c.souvenir =
+        p.damage === 1
+          ? "arm"
+          : p.damage === 2
+            ? "leg"
+            : p.damage === 3
+              ? "crutch"
+              : p.damage === 4
+                ? p.id % 3 === 0
+                  ? "thumb"
+                  : "arm"
+                : "leg";
       if (p.damage >= 3) {
         p.out = true;
         c.fallen.push(p);

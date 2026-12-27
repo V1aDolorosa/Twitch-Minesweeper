@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+
 const part = process.argv[2];
 const vite = await createServer({
   server: { port: 5198, host: "127.0.0.1", strictPort: true },
@@ -28,129 +28,94 @@ const move = async (name) => {
 const pick = async (n) =>
   p.locator(".person").filter({ hasText: n }).first().click();
 const change = async (name) => cell(name).click({ button: "right" });
-async function configure(size, mines, seed, danger = false, speed = 1) {
+async function configure(size, mines, seed, speed = 1) {
   await click("gear");
   for (const [k, v] of Object.entries({ mines, size, seed }))
     await p.fill("[name=" + k + "]", String(v));
   await p.selectOption("[name=speed]", String(speed));
-  await p.locator("[name=danger]").setChecked(danger);
+
   if (size === 9) await shot("/tmp/options");
   await click("save");
   await p.waitForSelector("#options", { state: "detached" });
 }
 async function soloSetup(speed = 1) {
-  await p.reload();
+  await local();
   await click("chat");
   await click("empty");
   await click("one");
   await click("done");
-  await configure(4, 3, 1, true, speed);
+  await configure(4, 3, 1, speed);
   await p.locator(".person").click();
   await move("A1");
   await move("B3");
   await p.waitForSelector("#clock");
 }
+async function local() {
+  await p.reload();
+  await click("local");
+  if (await p.locator("#manual").count()) {
+    await p.check("#skipHelp");
+    await click("understood");
+  }
+  await p.waitForSelector(".person");
+}
+async function say(n, text) {
+  await click("chat");
+  await p.fill("[name=nick]", n);
+  await p.fill("[name=cmd]", text);
+  await p.click("#message button");
+}
 async function twitchFlow() {
-  const context = p.context();
   let socket,
-    subscriptions = 0,
-    challenge = "";
-  const user = {
-    id: "42",
-    login: "test_stream",
-    profile_image_url:
-      'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',
-  };
-  await context.route(
-    "https://id.twitch.tv/oauth2/authorize**",
-    async (route) => {
-      const params = new URL(route.request().url()).searchParams;
-      assert.equal(params.get("scope"), "user:read:chat");
-      assert.equal(params.get("code_challenge_method"), "S256");
-      challenge = params.get("code_challenge");
-      const url =
-        params.get("redirect_uri") +
-        "?code=test-code&state=" +
-        params.get("state");
-      await route.fulfill({ status: 302, headers: { location: url } });
-    },
-  );
-  await context.route("https://id.twitch.tv/oauth2/token", async (route) => {
-    const params = new URLSearchParams(route.request().postData());
-    assert.equal(
-      createHash("sha256")
-        .update(params.get("code_verifier"))
-        .digest("base64url"),
-      challenge,
-    );
-    assert.equal(params.get("code"), "test-code");
-    await route.fulfill({ json: { access_token: "testtoken" } });
-  });
-  await context.route("https://id.twitch.tv/oauth2/validate", (route) =>
+    joins = 0,
+    pongs = 0;
+  await p.route("https://decapi.me/**", (route) =>
     route.fulfill({
-      json: {
-        client_id: "testid",
-        scopes: ["user:read:chat"],
-        user_id: user.id,
-      },
+      body: "https://static-cdn.jtvnw.net/test.png",
+      headers: { "access-control-allow-origin": "*" },
     }),
   );
-  await context.route("https://api.twitch.tv/helix/users", (route) =>
-    route.fulfill({ json: { data: [user] } }),
+  await p.route("https://static-cdn.jtvnw.net/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    }),
   );
-  await context.route(
-    "https://api.twitch.tv/helix/eventsub/subscriptions",
-    (route) => {
-      const req = route.request();
-      assert.equal(req.headers().authorization, "Bearer testtoken");
-      assert.deepEqual(req.postDataJSON(), {
-        type: "channel.chat.message",
-        version: "1",
-        condition: { broadcaster_user_id: "42", user_id: "42" },
-        transport: { method: "websocket", session_id: "fixture" },
-      });
-      subscriptions++;
-      return route.fulfill({
-        status: 202,
-        json: { data: [{ status: "enabled" }] },
-      });
-    },
-  );
-  await p.routeWebSocket(/^wss:\/\/eventsub/, (ws) => {
+  await p.routeWebSocket(/^wss:\/\/irc-ws/, (ws) => {
     socket = ws;
-    ws.send(
-      JSON.stringify({
-        metadata: { message_type: "session_welcome" },
-        payload: { session: { id: "fixture", keepalive_timeout_seconds: 10 } },
-      }),
-    );
+    ws.onMessage((msg) => {
+      if (msg.startsWith("NICK justinfan"))
+        ws.send(":tmi.twitch.tv 001 justin :Hi\r\n");
+      if (msg === "JOIN #missing")
+        ws.send(":tmi.twitch.tv NOTICE * :No such channel\r\n");
+      if (msg === "JOIN #test_stream") {
+        joins++;
+        ws.send(
+          "@room-id=42 :tmi.twitch.tv ROOMSTATE #test_stream\r\nPING :tmi.twitch.tv\r\n",
+        );
+      }
+      if (msg === "PONG :tmi.twitch.tv") pongs++;
+      assert(!msg.startsWith("PRIVMSG"));
+    });
   });
   await p.reload();
-  await click("twitch");
-  await shot("/tmp/twitch");
-  await p.fill("[name=client]", "testid");
-  await p.click("#connect button:first-child");
+  await p.fill("#login", "invalid login");
+  await click("go");
+  assert.match(await p.innerText("#status"), /ник/);
+  await p.fill("#login", "missing");
+  await click("go");
+  await p.waitForSelector("#go:enabled");
+  assert.match(await p.innerText("#status"), /Чат не ответил/);
+  await p.fill("#login", "#Test_stream");
+  await click("go");
   await p.waitForSelector("#twitch.online");
-  assert.equal(subscriptions, 1);
-  await click("x");
   await p.waitForSelector("#avatar img");
-  const emit = (message_id, text) =>
+  assert.equal(joins, 1);
+  assert.equal(pongs, 1);
+  assert.equal(await p.locator(".person").count(), 0);
+  const emit = (id, text, user = 69, name = "Лиса") =>
     socket.send(
-      JSON.stringify({
-        metadata: {
-          message_type: "notification",
-          subscription_type: "channel.chat.message",
-        },
-        payload: {
-          event: {
-            broadcaster_user_id: "42",
-            chatter_user_id: "69",
-            chatter_user_name: "Лиса",
-            message_id,
-            message: { text },
-          },
-        },
-      }),
+      `@room-id=42;user-id=${user};display-name=${name};id=${id} :lisa!lisa@lisa.tmi.twitch.tv PRIVMSG #test_stream :${text}\r\n`,
     );
   emit("1", "!play");
   emit("1", "!leave");
@@ -158,24 +123,181 @@ async function twitchFlow() {
   await p.waitForSelector(".person b");
   assert.equal(await p.locator(".person").count(), 1);
   await pick("Лиса");
-  emit("3", "!leave");
-  await p.waitForSelector("#recruit");
+  await cell("C4").hover();
+  emit("3", "Лево! <b>Точно!</b>");
+  await p.waitForSelector(".thought.chosen:not(.typing)");
+  assert.equal(await p.innerText(".thought"), "Лево! <b>Точно!</b>");
+  assert.equal(await p.locator(".thought b").count(), 0);
+  socket.send(
+    "@target-msg-id=3 :tmi.twitch.tv CLEARMSG #test_stream :gone\r\n",
+  );
+  await p.waitForSelector(".thought", { state: "detached" });
+  for (let i = 0; i < 4; i++) emit("join" + i, "!play", 80 + i, "Гость" + i);
+  await p.waitForSelector(".person[data-id='4']");
+  for (let i = 0; i < 4; i++)
+    emit("msg" + i, "Моя очередь " + i, 80 + i, "Гость" + i);
+  await p.waitForFunction(
+    () => document.querySelectorAll(".thought").length === 3,
+  );
+  emit("s", "Я у мышки!");
+  await p.waitForSelector(".thought.chosen:not(.typing)");
+  assert.equal(await p.locator(".thought").count(), 3);
+  socket.send("@room-id=42 :tmi.twitch.tv CLEARCHAT #test_stream\r\n");
+  await p.waitForSelector(".thought", { state: "detached" });
+  for (let i = 0; i < 4; i++) emit("leave" + i, "!leave", 80 + i, "Гость" + i);
   await socket.close();
   await p.waitForSelector("#twitch:not(.online)");
   await p.waitForSelector("#twitch.online");
-  assert.equal(subscriptions, 2);
+  assert.equal(joins, 2);
+  emit("3", "!leave");
+  emit("4", "!me");
+  await p.waitForSelector(".person b");
+  emit("5", "!leave");
+  await p.waitForSelector("#recruit");
   await click("twitch");
-  await click("disconnect");
-  await click("x");
+  await click("local");
   assert.equal(await p.locator("#twitch.online").count(), 0);
+  assert.equal(await p.locator(".person").count(), 12);
   console.log(
-    "PASS OAuth PKCE, аватар, EventSub, !play !me !leave, отключение (имитация Twitch)",
+    "PASS Twitch IRC, ошибка, аватар, команды, облачко, удаление, повторное подключение (имитация)",
   );
 }
 try {
   await p.goto("http://127.0.0.1:5198/");
   assert.equal(await p.title(), "Чат, разминируй!");
+  if (part === "live") {
+    await p.fill("#login", "TwitchDev");
+    await click("go");
+    await p.waitForSelector("#manual", { timeout: 18000 });
+    assert.equal(await p.innerText("#channel"), "● twitchdev");
+    await click("understood");
+    await p.waitForFunction(
+      () =>
+        document.querySelector("#avatar img")?.complete &&
+        document.querySelector("#avatar img")?.naturalWidth > 0,
+    );
+    await shot("twitch");
+    await click("twitch");
+    await click("local");
+    console.log("PASS TwitchDev, реальный гостевой вход и аватар");
+  }
+  if (!part || part === "mood") {
+    await p.waitForSelector("#connect");
+    await shot("start");
+    await click("local");
+    await p.waitForSelector("#manual");
+    await shot("help");
+    await click("understood");
+    await configure(9, 10, 5);
+    await pick("Пиксель");
+    await move("D4");
+    await change("B2");
+    await move("B2");
+    assert.equal(await p.locator("#cursor .injury-1").count(), 1);
+    await move("B2");
+    await move("B2");
+    assert.equal(await p.locator("#cursor .injury-2").count(), 1);
+    await move("B2");
+    await move("B2");
+    assert.equal(await p.locator(".body .injury-3").count(), 1);
+    await pick("Дедуля");
+    await move("I4");
+    await p.waitForSelector('[data-mood="2"]');
+    const body = await p.locator('[data-body="2"] svg').boundingBox();
+    assert(body.width > (await cell("I4").boundingBox()).width * 1.5);
+    await say("Стажёр", "!play");
+    await click("done");
+    await p.waitForSelector(".newcomer");
+    assert((await p.locator(".watching").count()) > 0);
+    await p.mouse.move(7, 300);
+    await p.waitForTimeout(1620);
+    await shot("newcomer");
+    await pick("Котик228");
+    await cell("H8").hover();
+    await p.waitForSelector("#cursor.afraid");
+    await say("Дедуля", "Я тут ещё лежу!");
+    await say("Котик228", "Точно сюда?");
+    await cell("H8").hover();
+    await p.waitForSelector(".thought.chosen:not(.typing)");
+    assert.equal(await p.locator(".thought").count(), 2);
+    assert(await p.locator("[data-body].speaking").count());
+    assert(
+      await p.evaluate(() => {
+        const clues = [
+          ...document.querySelectorAll(".cell:not(.closed,.n0,.black,.crater)"),
+        ].map((c) => c.getBoundingClientRect());
+        return [...document.querySelectorAll(".thought")].every((el) => {
+          const b = el.getBoundingClientRect();
+          return clues.every(
+            (c) =>
+              c.x + c.width / 2 < b.x ||
+              c.x + c.width / 2 > b.right ||
+              c.y + c.height / 2 < b.y ||
+              c.y + c.height / 2 > b.bottom,
+          );
+        });
+      }),
+    );
+    await shot("bubbles");
+    await click("gear");
+    await p.uncheck("[name=bubbles]");
+    await click("save");
+    assert.equal(await p.locator(".thought").count(), 0);
+    await click("gear");
+    await p.check("[name=bubbles]");
+    await click("save");
+    await move("E1");
+    await pick("Удивляка");
+    await move("E9");
+    await p.waitForSelector('[data-mood="3"]');
+    await p.mouse.move(7, 380);
+    await p.waitForTimeout(1600);
+    await shot("dark");
+    console.log(
+      "PASS старт, памятка, урон флагов, встреча, облачка на поле и курсоре, поздняя стадия",
+    );
+  }
+  if (!part || part === "ghost") {
+    await soloSetup();
+    const [pit, head] = await Promise.all([
+      cell("B3").boundingBox(),
+      p.locator(".body .head").boundingBox(),
+    ]);
+    assert(
+      Math.abs(head.x + head.width / 2 - pit.x - pit.width / 2) <
+        pit.width * 0.62,
+    );
+    assert(
+      Math.abs(head.y + head.height / 2 - pit.y - pit.height / 2) <
+        pit.height * 0.62,
+    );
+    await click("talk");
+    await p.locator("#roster button").last().click();
+    await click("done");
+    await p.locator(".person").click();
+    await change("A3");
+    await move("A3");
+    await p.waitForSelector("#clock");
+    await click("join");
+    await p.waitForSelector(".body .dead");
+    const nick = await p.innerText(".body small");
+    await say(nick, "Я за вас болею");
+    await p.waitForSelector(".thought.ghost:not(.typing)");
+    await shot("ghost");
+    await click("end");
+    await click("yes");
+    assert.equal(await p.locator(".photo").getByText(nick).count(), 0);
+    assert.equal(await p.locator(".obits").getByText(nick).count(), 1);
+    await click("skip");
+    await click("again");
+    await p.waitForSelector('[data-mood="0"]');
+    assert.equal(await p.locator(".thought").count(), 0);
+    console.log(
+      "PASS положение при сирене, последняя жизнь, погибший пишет, траурная фотография и сброс",
+    );
+  }
   if (!part || part === "crew") {
+    await local();
     await configure(9, 10, 5);
     await pick("Пиксель");
     await move("D4");
@@ -198,7 +320,7 @@ try {
     await p.waitForTimeout(300);
     await shot("cursor");
     await click("gear");
-    await p.check("[name=danger]");
+    assert.equal(await p.locator("[name=danger]").count(), 0);
     await click("save");
     await change("I6");
     await move("I6");
@@ -215,7 +337,7 @@ try {
     await shot("group");
     await click("skip");
     await click("again");
-    await p.reload();
+    await local();
     await configure(16, 40, 5);
     await pick("Котик228");
     await move("D4");
@@ -244,6 +366,7 @@ try {
       "PASS поле, курсор, флаги, 52 участника, перезапуск, отключение клавиш",
     );
     await soloSetup();
+    await p.waitForTimeout(540);
     await shot("alarm");
     await click("talk");
     await p.locator("#roster button").last().click();
@@ -255,7 +378,7 @@ try {
     await p.waitForSelector("#clock");
     await click("join");
     await p.locator(".person").click();
-    await change("D4");
+    assert.equal(await p.locator("#cursor .dig").count(), 1);
     await move("A4");
     await move("D4");
     await change("A3");
@@ -316,7 +439,7 @@ try {
     );
   }
   if (!part || part === "chat") {
-    await p.reload();
+    await local();
     await configure(4, 3, 1);
     await pick("Пиксель");
     await move("A1");

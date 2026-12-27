@@ -277,14 +277,6 @@ header button {
   align-items: center;
   translate: calc(var(--j) * -6%) calc(var(--j) * -20%);
 }
-.body svg {
-  height: 93%;
-  width: 93%;
-  overflow: visible;
-  position: absolute;
-  bottom: 15%;
-  left: -9%;
-}
 .body small {
   font: 700 clamp(10px, calc(var(--cell) * 0.24), 20px) / 1 Arial;
   letter-spacing: -0.4px;
@@ -1209,41 +1201,9 @@ input[type="file"] {
   border-left: 8px solid #101010;
   border-right: 8px solid #101010;
 }
-.body svg {
-  left: 2%;
-  bottom: 10%;
-  transform: scaleX(var(--turn));
-}
-.body small {
-  font-size: clamp(10px, calc(var(--cell) * 0.24), 20px);
-  line-height: 1.04;
-  max-width: 100%;
-  letter-spacing: -0.65px;
-}
-.occupied:not(.crater) .body svg {
-  left: -8%;
-  bottom: 4%;
-  width: 68%;
-  height: 68%;
-}
 .occupied:not(.crater):not(.closed) .value {
   translate: 21% -17%;
   scale: 0.68;
-}
-.occupied:not(.crater).black .body svg {
-  filter: drop-shadow(0 0 1px white);
-}
-.occupied:hover .body small {
-  max-width: max-content;
-  min-width: 100%;
-  background: #000078;
-  color: white;
-}
-.occupied:hover .body {
-  z-index: 9;
-}
-.occupied .body:nth-last-of-type(n + 3) {
-  translate: 0 -24%;
 }
 #stage:has(.victory) #reserve,
 #stage:has(.victory) #grid {
