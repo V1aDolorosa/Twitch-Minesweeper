@@ -1,0 +1,897 @@
+/* Cloth folds follow the seam from the cell that was pulled. */
+.flap {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: var(--hinge) 50%;
+  background: url(/art/key.webp) center/100% 100%;
+  backface-visibility: hidden;
+}
+.fragment,
+.impact,
+.lint,
+.unravel,
+.soulFlight {
+  position: absolute;
+  pointer-events: none;
+}
+.fragment {
+  height: 50px;
+  translate: -50% -50%;
+}
+.fragment img {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+.fragment.fibre {
+  height: 7px;
+  width: 27px;
+  border-radius: 80%;
+  border-top: 4px solid #ef3a24;
+  box-shadow: 0 -1px 1px #440603;
+}
+.impact {
+  width: 270px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  scale: var(--power);
+}
+.impact i,
+.impact b {
+  position: absolute;
+  inset: 0;
+  animation: spill 0.38s ease-out both;
+  border-radius: 50%;
+}
+.impact i {
+  background: radial-gradient(
+    #ffffd5,
+    #ffc566 14%,
+    #ff68222b 42%,
+    transparent 70%
+  );
+}
+.impact b {
+  border: 9px dashed #ffd288;
+  animation-delay: 35ms;
+  filter: blur(1.2px);
+}
+@keyframes spill {
+  0% {
+    transform: scale(0.02);
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.04);
+    opacity: 0;
+  }
+}
+.soulFlight {
+  height: 102px;
+  width: 87px;
+  translate: -50% -65%;
+  filter: drop-shadow(0 0 8px #ffeecc);
+}
+.soulFlight img {
+  animation: swim 0.38s ease-in-out alternate infinite;
+}
+@keyframes swim {
+  from {
+    transform: rotate(-11deg);
+  }
+  to {
+    transform: rotate(15deg) translateY(-6px);
+  }
+}
+.unravel {
+  width: 108px;
+  height: 64px;
+  translate: -60% -75%;
+}
+.unravel svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px #610000);
+}
+.unravel path {
+  fill: none;
+  stroke: #ec3921;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: untie 0.47s ease-in-out both;
+}
+@keyframes untie {
+  from {
+    stroke-dashoffset: 1;
+  }
+  44% {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+.lint {
+  width: 12px;
+  height: 4px;
+  border-radius: 58%;
+  background: #ffe8b7;
+  box-shadow: 0 0 4px #955b36;
+}
+.marker {
+  transform-origin: 50% 95%;
+  animation: plant 0.42s ease-out;
+}
+@keyframes plant {
+  0% {
+    transform: translateY(-32%) rotate(9deg);
+  }
+  20% {
+    transform: translateY(5%) rotate(-8deg);
+  }
+  48% {
+    transform: rotate(5deg);
+  }
+  75% {
+    transform: rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+#cursor .rig {
+  transform-origin: 50% 58%;
+}
+#shop:has(#cursor:not([hidden])) .picked .doll {
+  opacity: 0;
+}
+.person .doll {
+  transition:
+    translate 0.27s,
+    scale 0.24s;
+  contain: layout;
+}
+.person .rig,
+.person .head {
+  will-change: transform;
+}
+.person .doll:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 84% 8% -2%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #120503b5, transparent 68%);
+}
+#stage[data-mood="3"] .person .doll {
+  filter: saturate(0.5);
+}
+#stage[data-mood="2"] .person .doll {
+  filter: saturate(0.73);
+}
+.person:not(.picked, .vacant) .doll:not(.wave) .rig {
+  transform-origin: 50% 91%;
+  animation: inhale var(--breath) ease-in-out var(--delay) alternate infinite;
+}
+@keyframes inhale {
+  0%,
+  16% {
+    transform: translateY(2px) rotate(-1.2deg);
+  }
+  49% {
+    transform: translateY(-1px);
+  }
+  72%,
+  100% {
+    transform: translateY(-3px) rotate(1.8deg);
+  }
+}
+.person:not(.vacant) :is(.leftLeg, .rightLeg) {
+  transform-origin: 50% 12%;
+  animation: dangle 4.3s var(--delay) ease-in-out infinite;
+}
+.person:nth-child(2n) .rightLeg {
+  animation-delay: calc(var(--delay) - 0.41s);
+}
+.person:nth-child(odd) .leftLeg {
+  animation-delay: calc(var(--delay) - 0.56s);
+}
+@keyframes dangle {
+  0%,
+  67%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: rotate(19deg);
+  }
+  80% {
+    transform: rotate(-8deg);
+  }
+  87% {
+    transform: rotate(7deg);
+  }
+}
+.person:nth-child(3n + 1):not(.picked) .doll:not(.wave) .rightArm {
+  animation: scratch 8.6s var(--delay) ease-in-out infinite;
+}
+@keyframes scratch {
+  0%,
+  36%,
+  61%,
+  100% {
+    transform: none;
+  }
+  43%,
+  53% {
+    transform: rotate(-118deg);
+  }
+  48% {
+    transform: rotate(-108deg);
+  }
+}
+.person.picked .rig {
+  transform-origin: 50% 82%;
+  animation: cling 0.58s cubic-bezier(0.23, 0.62, 0.38, 1);
+}
+.picked .rightArm {
+  animation: hold 0.51s ease-in-out both;
+}
+@keyframes hold {
+  0%,
+  66% {
+    transform: rotate(27deg) translateY(14%);
+  }
+  80% {
+    transform: rotate(-112deg);
+  }
+  to {
+    transform: none;
+  }
+}
+.person.picked > .tag {
+  animation: tug 0.43s ease-out;
+  filter: brightness(1.24) drop-shadow(0 0 8px #ffac36);
+}
+@keyframes tug {
+  0% {
+    transform: rotate(0);
+  }
+  28% {
+    transform: rotate(-7deg) translateY(-5px);
+  }
+  57% {
+    transform: rotate(4deg);
+  }
+  80% {
+    transform: rotate(-1deg);
+  }
+}
+.person .wave .rig {
+  animation: ask 1.6s ease-in-out infinite;
+}
+.person .wave .leftArm {
+  animation: waveHi 1.23s ease-in-out infinite;
+}
+@keyframes waveHi {
+  0%,
+  100% {
+    rotate: 112deg;
+  }
+  25%,
+  69% {
+    rotate: 168deg;
+  }
+  47% {
+    rotate: 129deg;
+  }
+}
+@keyframes ask {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  14% {
+    transform: translateY(-13px) rotate(6deg);
+  }
+  31% {
+    transform: rotate(-2deg);
+  }
+  41% {
+    transform: translateY(-6px) rotate(4deg);
+  }
+}
+.plea {
+  display: none;
+}
+.wave .plea {
+  display: flex;
+}
+.person:has(.wave) > .tag {
+  filter: brightness(1.27) drop-shadow(0 0 4px #ffbe5a);
+}
+.person:has(.wave):before {
+  content: "Я!";
+  position: absolute;
+  z-index: 2;
+  top: -12px;
+  right: 3px;
+  color: #551311;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  padding: 3px 10px;
+  font: 900 26px "Alegreya";
+  border-radius: 50% 50% 50% 6%;
+  rotate: 11deg;
+  animation: ask 1.6s ease-in-out infinite;
+}
+#stage .speaking .head {
+  animation: talk 0.64s ease-in-out infinite;
+  transform-origin: 50% 93%;
+}
+@keyframes talk {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(-7deg) translateY(-4px);
+  }
+  38% {
+    transform: rotate(3deg);
+  }
+  70% {
+    transform: rotate(-3deg) translateY(-2px);
+  }
+}
+.thought:not(.typing) {
+  animation: utter 0.29s cubic-bezier(0.17, 1.3, 0.4, 1);
+}
+@keyframes utter {
+  from {
+    scale: 0.87;
+    opacity: 0.45;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+.eye {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: radial-gradient(circle at 37% 32%, #fff6d8, #e6be8d 60%, #996239);
+  box-shadow: inset 0 0 2px #380903;
+  overflow: hidden;
+}
+.eye:before {
+  content: "";
+  position: absolute;
+  inset: 34%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 30% 28%,
+    #fff8dd 0 7%,
+    #180a08 23%,
+    #060302
+  );
+  translate: var(--gx, -12%) var(--gy, 5%);
+  transition: translate 0.21s cubic-bezier(0.2, 0.74, 0.27, 1.32);
+}
+.eye:after {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  border-bottom: 2px solid #381711;
+  background: #905635;
+  box-shadow: inset 0 3px 7px #211;
+  translate: 0 -100%;
+  animation: lid 5.62s var(--delay, 0s) infinite;
+}
+@keyframes lid {
+  0%,
+  35%,
+  39%,
+  100% {
+    translate: 0 -100%;
+  }
+  37% {
+    translate: 0 -3%;
+  }
+}
+#cursor .eye {
+  --gx: -45%;
+  --gy: 48%;
+}
+#cursor.reverse .eye {
+  --gx: 45%;
+}
+#cursor.hit .eye:after {
+  animation: none;
+  translate: 0 -4%;
+}
+.person:hover .eye {
+  --gx: 0%;
+  --gy: -17%;
+}
+.person.vacant .eye:after,
+.junk .eye:after,
+.mourn .eye:after {
+  animation: none;
+  translate: 0 -20%;
+}
+.fallen .head,
+.junk .head {
+  animation: none;
+}
+#alarm.urgent {
+  animation: redLight 0.45s ease-in both;
+}
+#alarm.urgent article {
+  animation: alarmIn 0.48s 0.12s cubic-bezier(0.22, 0.85, 0.34, 1.24) backwards;
+}
+@keyframes alarmIn {
+  from {
+    transform: translateY(-54px) rotate(7deg) scale(0.76);
+    opacity: 0;
+  }
+}
+@keyframes redLight {
+  from {
+    background-color: #13070900;
+    opacity: 0;
+  }
+}
+#alarm.counting {
+  animation: slidein 0.34s ease-out;
+}
+@keyframes slidein {
+  from {
+    translate: 0 80px;
+  }
+}
+#scene.victory .banner {
+  animation: reward 0.48s cubic-bezier(0.22, 0.8, 0.38, 1.25);
+}
+@keyframes reward {
+  from {
+    transform: translateY(-190px) rotate(-6deg);
+    opacity: 0;
+  }
+}
+.choice {
+  transform-origin: 50% 100%;
+}
+.deal .choice {
+  animation: dealCard 0.49s cubic-bezier(0.15, 0.82, 0.27, 1.12) backwards;
+}
+.deal .choice + .choice {
+  animation-delay: 0.12s;
+}
+@keyframes dealCard {
+  from {
+    transform: perspective(810px) translateY(490px) rotateY(66deg) rotate(11deg);
+    opacity: 0;
+  }
+}
+.deal .choice:hover {
+  translate: 0 -13px;
+  transition: translate 0.32s;
+}
+
+/* Different rhythms keep a group portrait from moving like one cutout. */
+.dance .photo .doll {
+  animation: jig 1.14s var(--delay) infinite;
+  transform-origin: 50% 88%;
+}
+.dance .photo .leftArm,
+.dance .photo .rightArm {
+  animation: conduct 1.14s var(--delay) infinite;
+}
+.dance .photo .rightArm {
+  animation-name: answer;
+}
+.dance .photo .leftLeg,
+.dance .photo .rightLeg {
+  transform-origin: center 10%;
+  animation: kick 1.14s var(--delay) infinite;
+}
+.dance .photo .rightLeg {
+  animation-direction: reverse;
+}
+.dance .photo .head {
+  animation: talk 1.14s calc(var(--delay) + 0.08s) infinite;
+}
+@keyframes jig {
+  0%,
+  49%,
+  100% {
+    transform: none;
+  }
+  10% {
+    transform: translate(-4px, 4px) rotate(-6deg);
+  }
+  28% {
+    transform: translate(-4px, -17px) rotate(-10deg);
+  }
+  43% {
+    transform: translateY(3px) rotate(2deg);
+  }
+  65% {
+    transform: translate(4px, -10px) rotate(10deg);
+  }
+  80% {
+    transform: translateY(3px) rotate(-2deg);
+  }
+}
+@keyframes conduct {
+  0%,
+  100% {
+    transform: rotate(14deg);
+  }
+  25% {
+    transform: rotate(129deg);
+  }
+  50% {
+    transform: rotate(95deg);
+  }
+  70% {
+    transform: rotate(142deg);
+  }
+}
+@keyframes answer {
+  0%,
+  100% {
+    transform: rotate(-122deg);
+  }
+  25% {
+    transform: rotate(-44deg);
+  }
+  51% {
+    transform: rotate(-13deg);
+  }
+  75% {
+    transform: rotate(-139deg);
+  }
+}
+@keyframes kick {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  29% {
+    transform: rotate(40deg);
+  }
+  45% {
+    transform: rotate(-24deg);
+  }
+}
+.mourn .photo .head {
+  animation: sigh 3.8s var(--delay) ease-in-out infinite;
+}
+@keyframes sigh {
+  0%,
+  65%,
+  100% {
+    transform: translateY(5%) rotate(9deg);
+  }
+  40% {
+    transform: translateY(0) rotate(2deg);
+  }
+}
+.album.bow .photo .doll {
+  animation: none;
+}
+.album.bow .photo .head {
+  animation: bow 0.63s ease-in-out forwards;
+}
+@keyframes bow {
+  20% {
+    transform: translateY(-1%);
+  }
+  74%,
+  100% {
+    transform: translateY(18%) rotate(16deg);
+  }
+}
+.photo {
+  position: relative;
+}
+.photo:after {
+  content: "";
+  background: #fff6d9;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  animation: camera 0.49s 0.27s both;
+}
+@keyframes camera {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.68;
+  }
+  37% {
+    opacity: 0.23;
+  }
+}
+.album .record {
+  animation: turnPage 0.35s cubic-bezier(0.17, 0.76, 0.34, 1) both;
+  transform-origin: left;
+}
+@keyframes turnPage {
+  from {
+    transform: perspective(1200px) rotateY(-28deg);
+    opacity: 0;
+  }
+}
+.interlude > div {
+  animation: depart 1.9s ease both;
+}
+@keyframes depart {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  86% {
+    opacity: 1;
+  }
+}
+.interlude.solo .doll {
+  animation: toss 0.98s both;
+}
+.interlude.solo .doll .leftArm,
+.snatch article .leftArm {
+  animation: conduct 0.94s;
+}
+.interlude.solo .doll .rightArm,
+.snatch article .rightArm {
+  animation: answer 0.94s;
+}
+@keyframes toss {
+  0% {
+    transform: translate(103px, -590px) rotate(-23deg);
+  }
+  34% {
+    transform: translate(54px, -149px) rotate(17deg);
+  }
+  55% {
+    transform: translate(-26px, -202px) rotate(-31deg);
+  }
+  77% {
+    transform: translate(0, 23px) rotate(-9deg);
+  }
+  90% {
+    transform: translate(0, -12px) rotate(5deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.interlude.chat .fly:nth-child(odd) {
+  animation: gather 0.96s ease-in both;
+  animation-delay: 0.06s !important;
+}
+@keyframes gather {
+  0% {
+    opacity: 0;
+    bottom: 28%;
+  }
+  25% {
+    opacity: 1;
+    bottom: 35%;
+  }
+  100% {
+    left: 47%;
+    bottom: 51%;
+    transform: rotate(42deg) scale(0.12);
+    opacity: 0;
+  }
+}
+.interlude.chat .doll {
+  animation: join 0.62s 0.64s backwards cubic-bezier(0.14, 0.8, 0.32, 1.36);
+}
+@keyframes join {
+  from {
+    opacity: 0;
+    transform: rotate(-31deg) scale(0.21);
+    filter: brightness(4);
+  }
+}
+.interlude.wood .wood5 {
+  animation: roll 0.81s ease-out backwards;
+}
+@keyframes roll {
+  0% {
+    transform: translate(960px, -155px) rotate(356deg);
+  }
+  56% {
+    transform: translate(160px, 17px) rotate(100deg);
+  }
+  83% {
+    transform: translate(-28px, -12px) rotate(-13deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.lost .protagonist > .scissors {
+  animation: snip 1.08s both;
+}
+@keyframes snip {
+  0% {
+    transform: translateX(265px) rotate(-56deg);
+    opacity: 0;
+  }
+  31% {
+    transform: translate(-126px, -41px) rotate(24deg);
+    opacity: 1;
+  }
+  50% {
+    transform: translate(-80px, -24px);
+  }
+  68% {
+    transform: translate(-143px, -28px) rotate(16deg);
+  }
+  100% {
+    transform: translate(57px, 155px) rotate(69deg);
+    opacity: 0;
+  }
+}
+.alone .protagonist .cup {
+  animation: reward 0.47s 0.36s backwards;
+}
+.alone .protagonist .leftArm {
+  animation: conduct 0.75s 4;
+}
+.exchange .protagonist .head {
+  animation: sigh 3.3s infinite;
+}
+#scene .junk {
+  animation: tumble 0.79s ease-out both;
+}
+@keyframes tumble {
+  0% {
+    translate: 0 -640px;
+    transform: rotate(-150deg);
+  }
+  64% {
+    translate: 0 19px;
+    transform: rotate(31deg);
+  }
+  86% {
+    translate: 0 -27px;
+    transform: rotate(-5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage *:not(.wave, .interlude, .snatch, .signed) {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+  }
+  #stage .fly,
+  #stage .string,
+  #stage .unravel,
+  #stage .impact,
+  #stage .fragment,
+  #stage .lint {
+    display: none;
+  }
+  #stage .interlude > div {
+    animation: none !important;
+    opacity: 1;
+  }
+  #stage .photo:after {
+    opacity: 0;
+  }
+}
+
+/* Let the sleeve and cord yield to clues in a tight corner. */
+#cursor .sling {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  transition: scale 0.18s ease-out;
+}
+#cursor.compact .sling {
+  scale: 0.71;
+}
+#cursor .string {
+  transform-origin: 0 0;
+  transition:
+    scale 0.18s,
+    opacity 0.16s;
+  opacity: 0.73;
+}
+#cursor.compact .string {
+  scale: 0.71;
+}
+#cursor.compact .string path {
+  stroke-width: 4px;
+}
+#cursor .doll,
+#cursor .tag,
+#cursor .tool {
+  transition: opacity 0.13s;
+}
+#cursor.reading:not(.hit) :is(.doll, .tag) {
+  opacity: 0.59;
+}
+#cursor.reading:not(.hit) .tool {
+  opacity: 0.64;
+}
+#grid.using .cell strong,
+#grid.using .cell em {
+  z-index: 13;
+  pointer-events: none;
+}
+#grid.using .cell strong {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.055em #ffe0a9;
+}
+
+#jar .queueNotice {
+  position: absolute;
+  right: 2px;
+  bottom: 91%;
+  z-index: 9;
+  width: max-content;
+  max-width: 412px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 9px 19px;
+  background: #fff0c9;
+  color: #4c1009;
+  border: 3px solid #270c07;
+  border-radius: 22px 22px 3px 22px;
+  box-shadow: 0 4px 7px #1109059e;
+  font: 900 27px/1.1 "Alegreya";
+  animation:
+    utter 0.27s ease-out,
+    fade 0.3s 3s forwards;
+  pointer-events: none;
+}
+#cards .person.speaking > .tag,
+.old.speaking .tag {
+  filter: brightness(1.4) drop-shadow(0 0 10px #ffd263);
+  color: #821a0d;
+  z-index: 3;
+  animation: tug 0.49s;
+}
+.thought[data-who]::after {
+  font: 900 23px/1.15 "Alegreya";
+  border-radius: 5px;
+  background: #451709;
+  color: #ffe0ab;
+}
+
+#turnScreen {
+  position: fixed;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffe0ac;
+  background: #311811;
+  border-radius: 10px;
+  padding: 7px 20px;
+  white-space: nowrap;
+  font: 21px var(--write);
+}

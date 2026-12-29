@@ -1,1270 +1,940 @@
-import { Bubbles } from "./speech.ts";
-import "@fontsource/pixelify-sans/cyrillic-700.css";
-import "@fontsource/pixelify-sans/latin-700.css";
-import "@fontsource/press-start-2p/latin-400.css";
-import "@fontsource/press-start-2p/cyrillic-400.css";
+import "@fontsource/alegreya/cyrillic-900.css";
+import "@fontsource/alegreya/latin-900.css";
+import "@fontsource/neucha/cyrillic-400.css";
+import "@fontsource/neucha/latin-400.css";
+import "@fontsource/caveat/cyrillic-700.css";
+import "@fontsource/caveat/latin-700.css";
 import "./style.css";
 import "./scenes.css";
+import "./acting.css";
+import "./nocturne.css";
+import { strike, followThrough, release, location } from "./marionette.ts";
 import {
   Game,
-  Player,
   defaults,
   dimensions,
-  coord,
-  type Config,
+  ruleIds,
+  rules,
+  type Rule,
+  type Player,
 } from "./game.ts";
-import {
-  stick,
-  icon,
-  hand,
-  relic,
-  splash,
-  computer,
-  digits,
-  escapeHTML as esc,
-} from "./art.ts";
+import { asset, label, figure, icon, escapeHTML as esc } from "./art.ts";
 import { sound } from "./audio.ts";
 import { Twitch, channelName } from "./twitch.ts";
-const $ = (id: string) => document.getElementById(id)!;
-const html = (id: string, value: string) => ($(id).innerHTML = value);
-const click = (id: string, f: () => void) => ($(id).onclick = f);
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const names = [
-  "Котик228",
-  "Пиксель",
-  "Дедуля",
-  "Чилим",
-  "Аналитик",
-  "Курилка",
-  "Шапочник",
-  "Удивляка",
-  "Хаос",
-  "Вопросик",
-  "Командир",
-  "Зритель",
-  "Пельмень",
-  "Зефирка",
-  "Валера",
-  "Бублик",
-  "Сырок",
-  "Комета",
-  "Лимон",
-  "Панда",
-  "Бобёр",
-  "Лопата",
-  "Котик",
-  "Пончик",
-  "Каска",
-];
-let g = new Game(),
+import { Bubbles } from "./speech.ts";
+import {
+  el,
+  stage,
+  scale,
+  track,
+  field,
+  shelf,
+  pointer,
+  atmosphere,
+  streamSouls,
+} from "./workshop.ts";
+import {
+  burst,
+  explode,
+  react,
+  point,
+  land,
+  liftPin,
+  soulFlight,
+  threadCut,
+  welcome,
+} from "./effects.ts";
+import { album, story, trade } from "./ending.ts";
+const bubbles = new Bubbles(),
+  scene = el("scene"),
+  modal = el("modal");
+const button = (id: string, title: string, cls = "") =>
+  `<button id="${id}" class="action ${cls}">${title}</button>`;
+let config = { ...defaults },
+  g = new Game(),
   selected: Player | undefined,
-  page = 0,
-  flag = false,
-  busy = false,
+  pin = false,
+  lobby = true,
+  busy = false;
+let hot = localStorage.getItem("keys") !== "0",
   speed = 1,
-  serial = 12,
-  show = false;
-let hotkeys = localStorage.getItem("hotkeys") !== "0",
-  avatar = "",
-  scale = 1,
-  seenSolo = false,
-  menu = "",
-  sceneId = 0;
-function client() {
-  return new Twitch(updateChannel, receive, (key, id) => speech.clear(key, id));
+  toastId = 0;
+let twitch = new Twitch(status, receive, (key, id) => bubbles.clear(key, id));
+const portrait = () => twitch.profile?.profile_image_url || "";
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+function toast(s: string, ms = 2000) {
+  el("toast").innerText = s;
+  clearTimeout(toastId);
+  toastId = window.setTimeout(() => (el("toast").innerText = ""), ms);
 }
-let twitch = client();
-const stage = $("stage");
-const speech = new Bubbles();
-setInterval(() => {
-  if (!menu && !g.ended) speech.draw(selected, stage, scale);
-}, 45);
-function fit() {
-  scale = Math.min(innerWidth / 1536, innerHeight / 864);
-  stage.style.transform = "scale(" + scale + ")";
-}
-window.onresize = fit;
-fit();
-let toastTimer = 0;
-function toast(s: string, ms = 1800) {
-  $("toast").textContent = s;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => ($("toast").textContent = ""), ms);
-}
-const icons = [
-  "sound",
-  "full",
-  "gear",
-  "chat",
-  "restart",
-  "dice",
-  "end",
-  "help",
-  "twitch",
-];
-for (const id of icons) {
-  html(id, icon(id));
-  $(id).setAttribute("aria-label", $(id).title);
-}
-html("brand", icon("bomb") + "Чат, разминируй!");
-function updateSound() {
-  sound.volume();
-  $("sound").classList.toggle("muted", sound.muted);
-  $("sound").title = sound.muted ? "Включить звук" : "Выключить звук";
-}
-updateSound();
 window.addEventListener("pointerdown", () => sound.unlock());
-click("sound", () => {
-  sound.muted = !sound.muted;
-  updateSound();
-  sound.tone(470, 350, 0.1);
-});
-click("full", async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
-  } catch {
-    toast("Для полного экрана нажми F11");
-  }
-});
-function updateChannel() {
-  $("channel").textContent = twitch.profile
+function status() {
+  const channel = twitch.profile?.login;
+  el("channel").textContent = channel
     ? twitch.connected
-      ? "● " + twitch.profile.login
-      : "Переподключение…"
-    : "";
-  $("twitch").classList.toggle("online", twitch.connected);
-
-  if (twitch.profile) g.host.name = twitch.profile.login;
-  else g.host.name = "Стример";
-  portrait();
+      ? "● " + channel
+      : "↻ " + channel
+    : "Локально";
+  el("twitch").classList.toggle("wait", !!channel && !twitch.connected);
+  el("twitch").classList.toggle("online", twitch.connected);
+  el("twitch").title = (channel ?? "Локальная игра") + " · Сменить канал";
+  g.host.name = channel || "Стример";
+  el("avatar").innerHTML =
+    g.phase === "won"
+      ? asset("up")
+      : portrait()
+        ? `<img alt="" src="${esc(portrait())}">`
+        : "";
+  el("sound").classList.toggle("off", sound.muted);
 }
-function portrait() {
-  if (g.phase === "won" && !g.solo) return html("avatar", hand(true));
-  const url = avatar || twitch.profile?.profile_image_url;
-  if (!url) return html("avatar", icon("avatar"));
-  const img = new Image();
-  img.onerror = () => {
-    if (img.isConnected) html("avatar", icon("avatar"));
-  };
-  img.referrerPolicy = "no-referrer";
-  img.src = url;
-  img.alt = g.host.name;
-  $("avatar").replaceChildren(img);
-}
-function counter() {
-  const seconds = Math.ceil(g.time),
-    alarm = g.phase === "alarm";
-  html("mines", digits(Math.max(0, g.flagsLeft)));
-  html("crew", digits(alarm ? seconds : g.solo ? 0 : g.available.length));
-  $("crew").title = alarm ? "До конца набора, сек." : "В резерве";
-  $("crew").classList.toggle("timer", alarm);
-}
-function board() {
-  $("grid").style.setProperty("--n", String(g.n));
-  html(
-    "grid",
-    g.cells
-      .map((c, i) => {
-        const visible = c.mine && (show || g.phase === "lost");
-        const content = c.open
-          ? c.mine
-            ? icon("mine")
-            : c.black
-              ? ""
-              : c.adj || ""
-          : c.flag
-            ? icon("flag")
-            : visible
-              ? icon("mine")
-              : "";
-        const label = coord(i, g.n);
-        const bodies = c.fallen
-          .map(
-            (p, j) =>
-              `<span data-body="${p.id}" style="--j:${j};--turn:${i % 2 ? 1 : -1}" class="body">${stick(p, "fallen")}<small>${esc(p.name)}</small></span>`,
-          )
-          .join("");
-        const remain = c.debris
-          ? `<span class="trace" style="--rot:${i * 73}deg"></span>`
-          : "";
-        return `<button aria-label="${label}" data-i="${i}" ${c.fallen.length ? 'title="' + c.fallen.map((p) => esc(p.name)).join(", ") + '"' : ""} class="cell ${c.open ? (c.mine ? "crater" : c.black ? "black" : "n" + c.adj) : "closed"} ${c.flag ? "marked" : ""} ${c.fallen.length ? "occupied" : ""}">${remain}${c.souvenir ? relic(c.souvenir) : ""}${bodies}<span class="value">${content}</span></button>`;
-      })
-      .join(""),
+function aim() {
+  pointer(
+    g,
+    selected,
+    pin,
+    portrait(),
+    !lobby &&
+      !modal.childElementCount &&
+      !scene.childElementCount &&
+      !g.waiting &&
+      !g.ended,
   );
 }
-let newcomer: Player | undefined,
-  arrivalTime = 0,
-  nextArrival = 0;
-let gagTime = 0,
-  flightTime = 0;
-function arrival(p: Player) {
-  if (g.mood < 2 || g.ended || performance.now() < nextArrival) return;
-  newcomer = p;
-  page = Math.max(0, Math.floor(g.available.indexOf(p) / 12));
-  arrivalTime = 0;
-  nextArrival = performance.now() + 8000;
-}
-function watch(p: Player, index: number, focus: number, mood: number) {
-  const entering = p === newcomer,
-    watching = focus >= 0 && !entering;
-  const x = Math.sign((focus % 4) - (index % 4)),
-    y = Math.sign(Math.floor(focus / 4) - Math.floor(index / 4));
-  const eye = watching ? { x: x * 6, y: y * 4 } : undefined;
-  const wave = p.hand > Date.now();
-  return `<button data-id="${p.id}" class="person ${selected === p ? "picked" : ""} ${entering ? "newcomer" : watching ? "watching" : ""}" title="${esc(p.name)} · Открыто ${p.opened} · Взрывов ${p.blasts}" style="--delay:-${p.id * 0.57}s;--turn:${x * 9}deg;--lean:${x * 7}px;--entered:${arrivalTime ? arrivalTime - performance.now() : 0}ms"><span>${esc(p.name)}</span>${stick(p, "idle", false, mood, eye, entering)}${wave && p.damage < 4 ? "<b>Я!</b>" : ""}</button>`;
-}
-function greeting() {
-  if (!newcomer || menu || g.ended || busy || g.waiting) return;
-  if (
-    !newcomer.ready ||
-    (performance.now() - arrivalTime > 2850 && arrivalTime)
-  ) {
-    newcomer = undefined;
-    spectators();
-    return;
-  }
-  if (!arrivalTime) {
-    arrivalTime = performance.now();
-    spectators();
-    sound.tone(545, 710, 0.18, 0.11);
-    sound.tone(720, 935, 0.26, 0.1, 0.11);
-    sound.tone(375, 114, 0.45, 0.08, 1.3, "triangle");
-  }
-}
-// Rare background business. No captions or sound bites are added to chat.
-setInterval(() => {
-  if (
-    !g.mood ||
-    busy ||
-    menu ||
-    g.ended ||
-    g.solo ||
-    g.waiting ||
-    newcomer ||
-    performance.now() < gagTime
-  )
-    return;
-  const cast = [
-    ...document.querySelectorAll<HTMLElement>(
-      ".person:not(.picked):not(:has(b))",
-    ),
-  ];
-  const actor = cast[Math.floor(Math.random() * cast.length)];
-  if (!actor) return;
-  gagTime = performance.now() + 9000 + Math.random() * 8000;
-  const kind = ["tape", "notes", "bandage"][Math.floor(Math.random() * 3)];
-  const prop = document.createElement("div");
-  prop.className = "business " + kind;
-  prop.innerHTML = relic(kind);
-  actor.append(prop);
-  setTimeout(() => prop.remove(), 2320);
-}, 2500);
-function fly(cell: Element, kind: string, intoReserve = false) {
-  const [x, y] = center(cell);
-  const piece = document.createElement("div");
-  piece.className = "piece";
-  piece.innerHTML = kind === "flag" ? icon("flag") : relic(kind);
-  $("effect").append(piece);
-  const tx = intoReserve ? 990 : x + (x < 345 ? 40 : -40),
-    ty = intoReserve ? 380 : y + 15;
-  piece.animate(
-    [
-      { left: x + "px", top: y + "px", rotate: "0deg" },
-      {
-        left: (x + tx) * 0.5 + "px",
-        top: Math.max(58, Math.min(y, ty) - 165) + "px",
-        rotate: "300deg",
-        offset: 0.45,
-      },
-      { left: tx + "px", top: ty + "px", rotate: "640deg", offset: 0.83 },
-      { left: tx - 8 + "px", top: ty - 6 + "px", rotate: "696deg" },
-    ],
-    { duration: intoReserve ? 920 : 740, easing: "ease-out", fill: "forwards" },
-  ).onfinish = () => {
-    piece.remove();
-    sound.noise(0.095, 0.12, 650);
-  };
-}
-function aftermath(cell: Element, p: Player, big: boolean) {
-  if (g.solo) return;
-  fly(
-    cell,
-    big
-      ? "leg"
-      : p.damage === 1 || p.damage === 4
-        ? "arm"
-        : p.damage === 3
-          ? "crutch"
-          : "leg",
-  );
-  if (g.mood >= 2 && performance.now() > flightTime) {
-    flightTime = performance.now() + 13000;
-    fly(cell, big ? "shovel" : "flag", true);
-    setTimeout(() => {
-      $("cards").classList.add("duck");
-      setTimeout(() => $("cards").classList.remove("duck"), 540);
-    }, 510);
-  }
-  if (big || p.damage === 3) sound.tone(1930, 1620, 1.18, 0.032, 0.12);
-  else if (p.damage === 1) {
-    // A watch still ticking on the discarded arm.
-    sound.tone(1270, 1240, 0.055, 0.05, 0.79, "square");
-    sound.tone(1270, 1240, 0.055, 0.05, 0.97, "square");
-  }
-}
-function spectators() {
-  const list = g.available;
-  page = Math.min(page, Math.max(0, Math.ceil(list.length / 12) - 1));
-  // Give an arrival at the start of a page some witnesses from the previous page.
-  const first =
-    newcomer && page === Math.floor(list.indexOf(newcomer) / 12)
-      ? Math.max(0, Math.min(list.length - 12, page * 12))
-      : page * 12;
-  const visible = list.slice(first, first + 12);
-  const focus = newcomer ? visible.indexOf(newcomer) : -1;
-  const mood = g.mood;
-  html(
-    "cards",
-    visible.map((p, i) => watch(p, i, focus, mood)).join("") ||
-      `<div class="vacant">${g.solo || g.waiting ? "" : g.ended ? "До следующего поля!" : '<button id="recruit">Позвать добровольцев</button>'}</div>`,
-  );
-  if ($("recruit"))
-    click("recruit", () => {
-      g.checkReserve();
-      sync();
-    });
-  html(
-    "invite",
-    g.solo
-      ? "Набор окончен"
-      : g.phase === "alarm"
-        ? "!play · Идёт набор"
-        : "!play",
-  );
-  html(
-    "pages",
-    list.length > 12
-      ? `<button id="prev" title="Назад">◀</button>${page + 1} / ${Math.ceil(list.length / 12)}<button id="next" title="Вперёд">▶</button>`
-      : "",
-  );
-  if ($("prev")) {
-    click("prev", () => {
-      page = Math.max(0, page - 1);
-      spectators();
-    });
-    click("next", () => {
-      page++;
-      spectators();
-    });
-  }
-}
-const cursor = $("cursor");
-let mx = -500,
-  my = -500,
-  walking = 0,
-  stepTime = 0;
-function updateCursor() {
-  html(
-    "cursor",
-    selected
-      ? `<span>${esc(selected.name)}</span>${stick(selected, flag ? "flag" : "dig", !g.solo, g.mood)}`
-      : "",
-  );
-  stage.classList.toggle("has-player", !!selected && !g.ended);
-  cursor.classList.toggle("host", selected === g.host);
-}
-function choose(p?: Player) {
-  if (!p) flag = false;
-  selected = p;
-  if (p && p !== g.host)
-    page = Math.max(0, Math.floor(g.available.indexOf(p) / 12));
-  updateCursor();
-  spectators();
-}
-function randomPlayer() {
-  if (busy || g.ended || g.solo || menu) return;
-  const list = g.available;
-  if (!list.length) return toast("Нет доступных зрителей");
-  choose(list[Math.floor(Math.random() * list.length)]);
-  sound.tone(530, 780, 0.08);
-}
-let lastMotion: PointerEvent | undefined;
-let hoverTimer = 0,
-  hoverTile: Element | null = null;
-function resetHover(tile: Element | null = null) {
-  clearTimeout(hoverTimer);
-  hoverTile = tile;
-  cursor.classList.remove("afraid");
-  if (tile && selected && !busy)
-    hoverTimer = window.setTimeout(
-      () => cursor.classList.add("afraid"),
-      g.mood >= 2 ? 850 : 1750,
-    );
-}
-function aim(e: PointerEvent | MouseEvent) {
-  const tile = (e.target as Element).closest(".cell.closed:not(.marked)");
-  if (hoverTile !== tile) resetHover(tile);
-  const rect = stage.getBoundingClientRect();
-  mx = (e.clientX - rect.left) / scale;
-  my = (e.clientY - rect.top) / scale;
-  cursor.style.left = mx + "px";
-  cursor.style.top = my + "px";
-  cursor.classList.toggle("low", my < 155);
-  cursor.classList.toggle("onboard", !!(e.target as Element).closest("#grid"));
-  // Move the tag to the title strip when it would cover a clue.
-  cursor.classList.toggle("dock", mx < 610 && my > 200);
-  cursor.style.setProperty(
-    "--dx",
-    (selected === g.host ? 525 : 510) - mx + "px",
-  );
-  cursor.style.setProperty(
-    "--dy",
-    (selected === g.host ? 121 : 104) - my + "px",
-  );
-  cursor.classList.toggle(
-    "hidden",
-    !!(e.target as Element).closest("header,nav,#pages,#scene,#modal,#alarm"),
-  );
-}
-stage.onpointermove = (e) => {
-  if (busy) {
-    if (cursor.classList.contains("hit")) lastMotion = e;
-    return;
-  }
-  aim(e);
-  if (!selected || menu || g.ended) return;
-  cursor.classList.add("walking");
-  clearTimeout(walking);
-  walking = window.setTimeout(() => cursor.classList.remove("walking"), 135);
-  const now = performance.now();
-  if (now - stepTime > 220) {
-    sound.noise(0.045, 0.065, selected.damage >= 3 ? 1800 : 520);
-    stepTime = now;
-  }
-};
-stage.onpointerleave = () => cursor.classList.add("hidden");
-stage.oncontextmenu = (e) => {
-  if (menu) return;
-  e.preventDefault();
-  if (busy || g.ended || g.waiting) return;
-  if (!selected) return toast("Сначала выбери зрителя");
-  flag = !flag;
-  updateCursor();
-  aim(e);
-  sound.tone(flag ? 500 : 375, 290, 0.09);
-};
-$("cards").onclick = (e) => {
-  if (busy || g.ended || g.solo) return;
-  const b = (e.target as Element).closest<HTMLElement>("[data-id]");
-  if (!b) return;
-  const p = g.people[Number(b.dataset.id)];
-  p.hand = 0;
-  choose(p === selected ? undefined : p);
-  aim(e);
-  sound.tone(690, 460, 0.1);
-};
-click("dice", randomPlayer);
-$("grid").onclick = (e) => {
-  const b = (e.target as Element).closest<HTMLElement>("[data-i]");
-  if (!b || busy || g.ended) return;
-  aim(e);
-  void act(Number(b.dataset.i));
-};
-function center(el: Element) {
-  const a = el.getBoundingClientRect(),
-    b = stage.getBoundingClientRect();
-  return [
-    (a.left + a.width / 2 - b.left) / scale,
-    (a.top + a.height / 2 - b.top) / scale,
-  ];
-}
-function burst(el: Element, big = false) {
-  const [x, y] = center(el);
-  const d = document.createElement("div");
-  d.className = "burst" + (big ? " big" : "");
-  d.style.cssText = `left:${x}px;top:${y}px`;
-  d.innerHTML =
-    "<i></i>" +
-    Array.from(
-      { length: 9 },
-      (_, i) => `<b style="--rot:${40 * i}deg"></b>`,
-    ).join("");
-  $("effect").append(d);
-  setTimeout(() => d.remove(), 630);
-}
-async function act(i: number) {
-  const err = g.validate(i, selected, flag);
-  if (err) return toast(err);
-  const p = selected!,
-    cell = $("grid").children[i] as HTMLElement;
-  busy = true;
-  resetHover();
-  cell.classList.add("target");
-  cursor.classList.add("hit");
-  if (flag && !g.solo && !g.cells[i].flag) sound.noise(0.28, 0.2, 6000);
-  await sleep(175);
-  if (!g.cells[i].flag && (flag ? !g.solo : g.cells[i].mine)) {
-    cursor.classList.add("gulp");
-    $("cards").classList.add("brace");
-    await sleep(flag ? 140 : 260);
-  }
-  const result = g.act(i, p, flag);
-  if (result === "boom" || result === "blast") {
-    burst(cell, result === "boom");
-    $("cards").classList.remove("brace");
-    aftermath(cell, p, result === "boom");
-    sound.pop(result === "boom");
-    stage.classList.add("shake");
-    cursor.classList.add("gone");
-    await sleep(435);
-    stage.classList.remove("shake");
-  } else {
-    sound.metal();
-  }
-  cursor.classList.remove("hit", "gone", "gulp");
-  if (lastMotion) {
-    aim(lastMotion);
-    lastMotion = undefined;
-  }
-  if (result === "blast" && p.ready) {
-    cursor.animate(
-      [
-        { scale: 1.26, rotate: "-9deg" },
-        { scale: 1, rotate: "0deg" },
-      ],
-      { duration: 420, easing: "ease-out" },
-    );
-  }
-  if (!p.ready) {
+function redraw(full = true, origin = -1) {
+  if (g.hero) selected = g.hero;
+  else if (!selected?.ready || !g.available.includes(selected))
     selected = undefined;
-    flag = false;
+  if (full) field(g, origin);
+  if (g.jarSeen && el("jar").querySelector(".machine")) jam();
+  atmosphere(g);
+  shelf(g, selected);
+  const queueBadge = el("jar").querySelector<HTMLElement>(".queueNotice");
+  if (queueBadge) {
+    const p = g.people[Number(queueBadge.dataset.id)];
+    if (!p || p.state !== "queued") queueBadge.remove();
+    else
+      queueBadge.textContent =
+        p.name + " · № " + (g.queue.indexOf(p) + 1) + " в очереди";
   }
-  if (g.ended) {
-    selected = undefined;
-    sync();
-    void ending();
-    return;
-  }
-  busy = false;
-  sync();
-}
-function sync() {
-  stage.dataset.mood = String(g.mood);
-  stage.classList.toggle("alarm", g.waiting);
-  sound.atmosphere(g.ended || g.solo || g.waiting ? 0 : g.mood);
-  if (g.solo && !g.ended) selected = g.host;
-  else if (selected && !g.available.includes(selected)) {
-    selected = undefined;
-    flag = false;
-  }
-  board();
-  counter();
-  spectators();
-  updateCursor();
+  status();
+  sound.atmosphere(g.mood);
+  if (lobby)
+    el("lever").innerHTML =
+      `<button id="start">${asset("lever")}${label("Начать смену")}<small>${g.available.length ? "Поле " + g.n + " × " + g.n + " · Мин " + g.mines : "Ждём !play или начнём с набора"}</small></button>`;
+  else el("lever").innerHTML = "";
   alarm();
-  if ($("roster")) roster();
-}
-function clock() {
-  const t = Math.ceil(g.time);
-  if ($("clock"))
-    $("clock").textContent =
-      String(Math.floor(t / 60)).padStart(2, "0") +
-      ":" +
-      String(t % 60).padStart(2, "0");
-  $("alarm").classList.toggle("urgent", t <= 10);
-}
-function alarm() {
-  const root = $("alarm");
-  sound.alert(g.waiting);
-  if (g.waiting) {
-    if (!$("clock")) {
-      html(
-        "alarm",
-        `<h2>НУЖНЫ ДОБРОВОЛЬЦЫ!</h2><strong id="clock"></strong><p>Напиши !play в чат</p><div class="row"><button id="join">+ Доброволец</button><button id="talk">Чат</button><button id="close">Закрыть набор</button></div>`,
-      );
-      click("join", () => add(1));
-      click("talk", chat);
-      click("close", () => {
-        g.close();
-        sync();
-      });
-    }
-    clock();
-  } else {
-    root.innerHTML = "";
-    if (g.phase === "solo" && !seenSolo) void entrance();
-  }
-}
-let last = performance.now();
-setInterval(() => {
-  const now = performance.now();
-  if (!g.ended) {
-    greeting();
-    if (g.phase === "alarm") {
-      const before = Math.ceil(g.time);
-      const elapsed = ((now - last) / 1000) * speed;
-      // A click already in flight resolves before the timeout transition.
-      if ((!busy && pending.length === 0) || g.time > elapsed) g.tick(elapsed);
-      if (!g.time && !busy) {
-        if (g.solo) hide();
-        sync();
-      } else if (before !== Math.ceil(g.time)) {
-        counter();
-        clock();
-      }
-    }
-    let changed = false;
-    for (const p of g.available)
-      if (p.hand && p.hand < Date.now()) {
-        changed = true;
-        p.hand = 0;
-      }
-    if (changed && !busy) spectators();
-  }
-  last = now;
-}, 80);
-function hide() {
-  cancelConnection();
-  if (!started) return twitchMenu();
-  $("modal").classList.remove("start");
-  for (const el of stage.children)
-    if (el instanceof HTMLElement) el.inert = false;
-  menu = "";
-  html("modal", "");
-}
-function modal(id: string, title: string, body: string) {
-  menu = id;
-  for (const el of stage.children)
-    if (el instanceof HTMLElement && el !== $("modal")) el.inert = true;
-  html(
-    "modal",
-    `<section class="raised popup" role="dialog" aria-modal="true"><div class="title">${title}<button id="x" aria-label="Закрыть">×</button></div><div class="inside">${body}</div></section>`,
-  );
-  click("x", hide);
-}
-function newField(config: Config, reset = false, clear = false) {
-  speech.clear();
-  newcomer = undefined;
-  if (clear) nextArrival = gagTime = flightTime = 0;
-  const stillSolo = reset && g.solo;
-  sceneId++;
-  busy = false;
-  sound.tune("none");
-  if (clear) {
-    g = new Game([], config);
-    serial = 0;
-    if (twitch.profile) g.host.name = twitch.profile.login;
-  } else g.start(config, reset);
-  if (stillSolo) {
-    g.solo = true;
-    g.phase = "solo";
-    sound.tune("solo");
-  }
-  html("scene", "");
-  html("effect", "");
-  seenSolo = stillSolo;
-  show = false;
-  flag = false;
-  page = 0;
-  selected = undefined;
-  hide();
-  toast("");
-  portrait();
-  sync();
-}
-function restart(config = g.config) {
-  if (busy) return;
-  modal(
-    "restart",
-    "Новое поле",
-    '<p>Вы уверены?</p><div class="row"><button id="yes">Да</button><button id="no">Отмена</button></div>',
-  );
-  click("no", hide);
-  click("yes", async () => {
-    hide();
-    if (g.ended || (g.first < 0 && !g.solo)) return newField(config);
-    busy = true;
-    selected = undefined;
-    updateCursor();
-    html("scene", '<div class="block"></div>');
-    $("reserve").classList.add("shock");
-    await sleep(570);
-    document.querySelectorAll(".person").forEach((el) => burst(el, true));
-    sound.pop(true);
-    $("cards").style.opacity = "0";
-    await sleep(500);
-    html(
-      "scene",
-      '<div class="blackout">Зря…<p>Чёрные клетки +5% · ' +
-        Math.min(50, config.black + g.penalty + 5) +
-        "%</p></div>",
+  aim();
+  for (const { cell, p } of g.revivals.splice(0)) {
+    const node = el("grid").children[cell];
+    if (node)
+      node.animate([{ filter: "brightness(3)" }, { filter: "none" }], 700);
+    const home = document.querySelector<HTMLElement>(
+      '.person[data-id="' + p.id + '"]',
     );
-    await sleep(1900);
-    $("reserve").classList.remove("shock");
-    $("cards").style.opacity = "";
-    newField(config, true);
-  });
+    if (home)
+      soulFlight(
+        point(cell, g.n),
+        [home.offsetLeft + home.offsetWidth / 2, home.offsetTop + 65],
+        true,
+      );
+    watch(p);
+  }
+}
+let waitingToGreet: Player | undefined;
+function queueNotice(p: Player) {
+  const position = g.queue.indexOf(p) + 1;
+  if (!position) return;
+  if (modal.childElementCount) {
+    waitingToGreet = p;
+    return;
+  }
+  const jar = el("jar");
+  jar.querySelector(".queueNotice")?.remove();
+  const chip = document.createElement("span");
+  chip.className = "queueNotice";
+  chip.textContent = p.name + " · № " + position + " в очереди";
+  chip.dataset.id = String(p.id);
+  jar.append(chip);
+  jar
+    .querySelector(".glass")
+    ?.animate(
+      [
+        { transform: "none" },
+        { transform: "rotate(-7deg)" },
+        { transform: "rotate(5deg)" },
+        { transform: "rotate(-2deg)" },
+        { transform: "none" },
+      ],
+      470,
+    );
+  setTimeout(() => chip.remove(), 3350);
+}
+function watch(p: Player) {
+  if (modal.childElementCount) {
+    waitingToGreet = p;
+    return;
+  }
+  const self = el("cards").querySelector<HTMLElement>(
+    '[data-id="' + p.id + '"]',
+  );
+  if (!self) return;
+  if (p.toy) welcome(self, p.toy);
+  react("look", p.id);
+  sound.tone(650, 970, 0.34);
+}
+let serial = 0;
+function jam() {
+  for (let i = 0; i < 6; i++)
+    sound.tone(173, 85, 0.09, 0.16, i * 0.08, "triangle");
+  sound.tone(580, 50, 0.4, 0.15, 0.49);
+}
+const sample = [
+  "Лис",
+  "Кекс",
+  "Вася",
+  "Мох",
+  "Проф",
+  "Уголёк",
+  "Снег",
+  "Луна",
+  "Сёма",
+  "Шов",
+  "Бублик",
+  "Ося",
+  "Перец",
+  "Рыжий",
+  "Чай",
+  "Сова",
+];
+function add(count: number) {
+  if (g.closed) return toast("Набор окончен");
+  let p;
+  for (let i = 0; i < count; i++) {
+    let name: string;
+    do {
+      name = sample[serial] ?? "Игрок" + (serial + 1);
+      serial++;
+    } while (g.people.some((p) => p.name === name));
+    g.command(name, "!play");
+    p = g.people.at(-1);
+  }
+  redraw();
+  if (p?.ready && count === 1) watch(p);
+  else if (p?.state === "queued") queueNotice(p);
+}
+function receive(
+  name: string,
+  text: string,
+  key = "local:" + name.toLowerCase(),
+  id = "",
+) {
+  const find = () => g.people.find((p) => p.key === key);
+  if (g.phase === "credits") return "Смена завершена";
+  if (!text.startsWith("!")) {
+    const p = find();
+    if (bubbles.post(p, text, selected, id)) {
+      stage.querySelectorAll(`[data-tag="${p!.id}"]`).forEach((a) => {
+        a.classList.add("shaking");
+        setTimeout(() => a.classList.remove("shaking"), 1500);
+      });
+      return "Сообщение принято";
+    }
+    return "Нет реплики";
+  }
+  const prior = g.mode,
+    who = find(),
+    already = who?.ready,
+    hand = who?.hand;
+  const response = g.command(name, text, Date.now(), key);
+  if ((text === "!play" && already) || (text === "!me" && hand === who?.hand))
+    return response;
+  if (!lobby && !g.ended) g.checkReserve();
+  const p = find();
+  redraw();
+  if (p?.ready && !already) watch(p);
+  if (p?.state === "queued" && (text === "!me" || text === "!play"))
+    queueNotice(p);
+  if (text === "!me" && p?.hand && p.hand !== hand)
+    setTimeout(() => redraw(false), 6550);
+  if (prior !== g.mode && !busy) transition();
+  return response;
+}
+function hide() {
+  modal.innerHTML = "";
+  modal.className = "";
+  if (waitingToGreet) {
+    const p = waitingToGreet;
+    waitingToGreet = undefined;
+    if (g.people.includes(p)) {
+      if (p.ready) watch(p);
+      else if (p.state === "queued") queueNotice(p);
+    }
+  }
+  aim();
+}
+function panel(html: string, cls = "", close = true) {
+  modal.className = cls;
+  modal.innerHTML = `<article class="paper">${close ? '<button id="close" aria-label="Закрыть">×</button>' : ""}${html}</article>`;
+  if (close) el("close").onclick = hide;
+  aim();
+}
+function login(first = false) {
+  let pending: Twitch | undefined;
+  panel(
+    `<h2>Заявление</h2><h3>о приёме на работу</h3>
+ <form id="apply">
+ <label for="login">Канал Twitch</label>
+ <input id="login" maxlength="26" placeholder="Ник стримера" spellcheck="false" autocomplete="off">
+ <p id="error">${first ? "Читаем публичный чат без входа в аккаунт" : "Смена канала начнёт новую смену."}</p>
+ ${button("connect", "Подписать", "red")}
+ <button type="button" class="local" id="local">Локальная игра</button>
+ </form><p class="fineprint">Работодатель не несёт ответственности за сохранность отдельных частей сотрудника.</p>`,
+    first ? "intro" : "login",
+    !first,
+  );
+  if (first)
+    modal.insertAdjacentHTML(
+      "afterbegin",
+      '<div class="overture" aria-hidden="true"></div><div class="marque" role="img" aria-label="До последней нитки">' +
+        asset("logo") +
+        "</div>",
+    );
+  const input = el("login") as HTMLInputElement;
+  input.value = twitch.profile?.login || localStorage.getItem("login") || "";
+  const job = el("apply") as HTMLFormElement;
+  async function accept(next?: Twitch) {
+    if (!first && next?.profile?.id === twitch.profile?.id) {
+      next?.disconnect();
+      hide();
+      return;
+    }
+    pending = undefined;
+    twitch.disconnect();
+    twitch =
+      next ?? new Twitch(status, receive, (key, id) => bubbles.clear(key, id));
+    reset();
+    if (first) {
+      busy = true;
+      modal.classList.add("signed");
+      job.insertAdjacentHTML("beforeend", '<b class="stamp">ПРИНЯТ</b>');
+      sound.noise(0.21, 0.8, 650);
+      sound.box(false);
+      await sleep(595);
+      busy = false;
+    }
+    hide();
+    redraw();
+    if (first && localStorage.getItem("instruct") !== "1") instructions(true);
+  }
+  if (!first)
+    el("close").onclick = () => {
+      pending?.disconnect();
+      hide();
+    };
+  el("local").onclick = () => {
+    if (busy) return;
+    pending?.disconnect();
+    void accept();
+  };
+  job.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pending || busy) return;
+    const name = channelName(input.value);
+    if (!name) {
+      el("error").innerText = "Введи ник канала латиницей";
+      input.focus();
+      return;
+    }
+    el("error").innerText = "Ищем канал…";
+    input.disabled = true;
+    const next = (pending = new Twitch(status, receive, (key, id) =>
+      bubbles.clear(key, id),
+    ));
+    const ok = await next.connect(name);
+    if (!job.isConnected || pending !== next) return;
+    if (!ok) {
+      next.disconnect();
+      pending = undefined;
+      input.disabled = false;
+      el("error").innerText =
+        "Нет связи с чатом. Проверь ник или играй локально.";
+      return;
+    }
+    localStorage.setItem("login", name);
+    void accept(next);
+  };
+}
+function instructions(first = false) {
+  panel(
+    `<h2>Техника безопасности</h2>
+ <div class="rule">${asset("heads0")}<p><b>Зрители — твой резерв.</b> В чате <b>!play</b> занимает игрушку или место в банке. <b>!me</b> поднимает руку, <b>!leave</b> освобождает место.</p></div>
+ <div class="rule">${asset("rip")}<p>Выбери куклу и щёлкни по полю. <b>ЛКМ</b> распарывает ткань. Первая клетка безопасна. Цифра считает мины вокруг, «?» скрывает число. Открой все клетки без мин.</p></div>
+ <div class="rule">${asset("pin")}<p><b>ПКМ</b> ставит булавку. Каждая установка отрывает одну деталь, даже на пустом месте. Мина остаётся. Снять можно бесплатно той же кнопкой.</p></div>
+ <div class="rule">${asset("soul")}<p>Подрыв на мине отрывает две детали и выбивает душу. После пяти повреждений игрушку списывают. Вернуться можно через <b>!play</b>. Если на сирену никто не придёт, дальше играешь сам.</p></div>
+ <div class="scribble">Булавки расходуют сотрудников. Проверено лично.</div>
+ <footer>${first ? '<label><input id="skip" type="checkbox"> Не показывать снова</label>' : "Чат — кнопка с облачком"}${button("ok", "Ознакомлен", "red")}</footer>`,
+    "instruction",
+    !first,
+  );
+  el("ok").onclick = () => {
+    if (first)
+      localStorage.setItem(
+        "instruct",
+        (el("skip") as HTMLInputElement).checked ? "1" : "0",
+      );
+    hide();
+  };
 }
 function settings() {
-  if (busy) return;
-  const c = g.config;
-  const num = (key: keyof Config, label: string, min: number, max: number) =>
-    `<label>${label}<input type="number" name="${key}" required min="${min}" max="${max}" value="${c[key]}"></label>`;
-  const range = (key: string, label: string, max: number, v: number) =>
-    `<label>${label}<input type="range" name="${key}" min="0" max="${max}" value="${v}"><output id="${key}">${v}%</output></label>`;
-  modal(
-    "settings",
-    "Настройки",
-    `<form id="options"><div class="pair">
- ${num("size", "Размер", 4, 16)}${num("mines", "Мин", 1, 247)}
- ${num("seconds", "Набор, сек.", 15, 120)}
- <label>Таймер<select name="speed">${[1, 5, 10, 30].map((v) => `<option value="${v}" ${speed === v ? "selected" : ""}>×${v}</option>`).join("")}</select></label>
- </div>
- ${range("black", "Чёрные клетки", 50, c.black)}
- <label>Код поля<input name="seed" placeholder="Случайный" maxlength="24" value="${esc(c.seed)}"></label>
- <small>Текущее поле · ${esc(g.seed)} · старт ${g.first < 0 ? "—" : coord(g.first, g.n)}</small>
- <label><input type="checkbox" name="bubbles" ${speech.enabled ? "checked" : ""}> Сообщения в облачках</label>
- <label><input type="checkbox" name="keys" ${hotkeys ? "checked" : ""}> Использовать горячие клавиши</label>
- ${range("fx", "Эффекты", 100, sound.effects)}
- ${range("music", "Музыка", 100, sound.music)}
- <label>Аватар<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label>
- <p id="preview"></p><div class="row"><button id="save">Сохранить</button><button type="button" id="cancel">Отмена</button></div></form>`,
+  const slider = (k: string, s: string, value: number, max = 100) =>
+    `<label>${s}<span><input type="range" name="${k}" min="0" max="${max}" value="${value}"> <output>${value}%</output></span></label>`;
+  const check = (id: string, s: string, v: boolean) =>
+    `<label>${s}<input type="checkbox" name="${id}" ${v ? "checked" : ""}></label>`;
+  panel(
+    `<h2>Настройки смены</h2>
+ <form id="options">
+ <label>Сторона поля<input name="size" type="number" min="4" max="16" required value="${config.size}"></label>
+ <label>Мины<input name="mines" type="number" min="1" max="247" required value="${config.mines}"></label>
+ <label>Код поля<input name="seed" placeholder="Случайный" maxlength="30" value="${esc(config.seed)}"></label>
+ ${slider("black", "Скрытые числа", config.black, 50)}
+ <p>Сейчас ${esc(g.seed)} · ${g.n} × ${g.n} · мин ${g.mines} · скрыто ${g.black}%</p>
+ <label>Сирена, сек.<input name="seconds" type="number" min="5" max="240" required value="${config.seconds}"></label>
+ <label>Ход таймера<select name="speed">${[1, 2, 5, 10, 30].map((v) => `<option value="${v}" ${v === speed ? "selected" : ""}>× ${v}</option>`).join("")}</select></label>
+ ${slider("music", "Музыка", sound.music)}${slider("effects", "Эффекты", sound.effects)}
+ ${check("speech", "Реплики чата", bubbles.enabled)}${check("hot", "Горячие клавиши", hot)}
+ <p>F1 — помощь · F2 — сброс · F3 — чат · F4 — настройки<br>Пробел — случайный зритель · Esc — отпустить</p>
+ <footer>${lobby ? "" : "Поле изменится со следующего раунда."}${button("save", "Сохранить", "red")}</footer></form>`,
+    "options",
   );
-  const form = $("options") as HTMLFormElement;
-  function read() {
-    const data = new FormData(form);
-    return {
-      size: Number(data.get("size")),
-      mines: Number(data.get("mines")),
-      black: Number(data.get("black")),
-      seconds: Number(data.get("seconds")),
-      seed: String(data.get("seed")).trim(),
-    };
-  }
-  const changes = (cfg: Config) =>
-    cfg.seed !== c.seed ||
-    cfg.mines !== c.mines ||
-    cfg.size !== c.size ||
-    cfg.black !== c.black;
-  function preview() {
-    const cfg = read(),
-      { n, mines } = dimensions(cfg);
-    const reset = changes(cfg) && (g.first >= 0 || g.solo) && !g.ended;
-    $("preview").textContent =
-      n +
-      " × " +
-      n +
-      " · Мин " +
-      mines +
-      (cfg.mines > mines ? " (предел)" : "") +
-      " · Чёрных " +
-      Math.min(50, cfg.black + g.penalty) +
-      "%";
-    $("save").textContent = reset ? "Сохранить и перезапустить…" : "Сохранить";
-    for (const key of ["black", "fx", "music"])
-      $(key).textContent = new FormData(form).get(key) + "%";
-  }
-  click("cancel", hide);
-  form.oninput = preview;
-  preview();
+  const form = el("options") as HTMLFormElement;
+  form.oninput = (e) => {
+    const target = e.target as HTMLInputElement;
+    if (target.type === "range")
+      target.nextElementSibling!.textContent = target.value + "%";
+  };
   form.onsubmit = (e) => {
     e.preventDefault();
     const data = new FormData(form),
-      cfg = read();
-    const file = ($("file") as HTMLInputElement).files?.[0];
-    if (file) {
-      if (avatar) URL.revokeObjectURL(avatar);
-      avatar = URL.createObjectURL(file);
-      portrait();
-    }
-    speed = Number(data.get("speed"));
-    hotkeys = data.has("keys");
-    speech.toggle(data.has("bubbles"));
-    localStorage.setItem("hotkeys", hotkeys ? "1" : "0");
-    sound.effects = Number(data.get("fx"));
-    sound.music = Number(data.get("music"));
-    updateSound();
-    if (changes(cfg)) {
-      if ((g.first >= 0 || g.solo) && !g.ended) restart(cfg);
-      else newField(cfg);
-    } else {
-      g.config = cfg;
-      hide();
-      sync();
-    }
+      num = (s: string) => Number(data.get(s));
+    config = {
+      size: num("size"),
+      mines: num("mines"),
+      seconds: num("seconds"),
+      black: num("black"),
+      seed: String(data.get("seed")).trim(),
+    };
+    config.mines = dimensions(config).mines;
+    speed = num("speed");
+    sound.music = num("music");
+    sound.effects = num("effects");
+    sound.volume();
+    bubbles.toggle(data.has("speech"));
+    hot = data.has("hot");
+    localStorage.setItem("keys", hot ? "1" : "0");
+    if (lobby) g.start(config);
+    else g.config.seconds = config.seconds;
+    hide();
+    redraw();
   };
 }
-const pending: Array<[string, string, string]> = [];
-function receive(n: string, cmd: string, key: string, id: string) {
-  if (!cmd.startsWith("!")) {
-    if (!g.ended)
-      speech.post(
-        g.people.find((p) => p.key === key),
-        cmd,
-        selected,
-        id,
-      );
+function simulator() {
+  const first = g.available.find((p) => p.key.startsWith("local:"));
+  panel(
+    `<h2>Тестовый чат</h2>
+ <footer>${button("one", "+1")}${button("five", "+5")}${button("many", "+20")}${lobby && !twitch.profile ? button("empty", "Очистить") : ""}</footer>
+ <form id="sim"><input id="nick" placeholder="Ник" value="${esc(first?.name ?? "Вася")}" maxlength="30" required><input id="text" value="!play" placeholder="Сообщение" maxlength="100"><button class="action red" id="send">Отправить</button></form>
+ <footer>${["!play", "!me", "!leave"].map((k) => `<button class="action" data-cmd="${k}">${k}</button>`).join("")}</footer>
+ <p id="response">Нажми на ник, чтобы написать от лица зрителя.</p>
+ <div id="roster"></div>`,
+    "sim",
+  );
+  const nickname = el("nick") as HTMLInputElement,
+    input = el("text") as HTMLInputElement;
+  const list = () => {
+    el("roster").innerHTML = g.people
+      .filter((p) => p.key.startsWith("local:"))
+      .map(
+        (p) =>
+          `<button data-name="${esc(p.name)}">${esc(p.name)} · ${{ left: "ушёл", queued: "банка", active: "полка", out: "выбыл", inside: "ЧАТ" }[p.state]}</button>`,
+      )
+      .join("");
+  };
+  list();
+  el("roster").onclick = (e) => {
+    const name = (e.target as HTMLElement).dataset.name;
+    if (name) nickname.value = name;
+  };
+  for (const [k, n] of [
+    ["one", 1],
+    ["five", 5],
+    ["many", 20],
+  ] as const)
+    el(k).onclick = () => {
+      add(n);
+      list();
+    };
+  if (lobby && !twitch.profile)
+    el("empty").onclick = () => {
+      g = new Game([], config);
+      serial = 0;
+      selected = undefined;
+      bubbles.clear();
+      redraw();
+      list();
+    };
+  const submit = () => {
+    el("response").innerText = receive(
+      nickname.value.trim(),
+      input.value.trim(),
+    );
+    list();
+    if (!input.value.startsWith("!") || input.value === "!me") hide();
+  };
+  el("sim").onsubmit = (e) => {
+    e.preventDefault();
+    submit();
+  };
+  modal.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        input.value = b.dataset.cmd!;
+        submit();
+      }),
+  );
+}
+function queue() {
+  panel(
+    `<h2>Запасные души · ${g.queue.length}</h2><p>Освободится игрушка — первая душа займёт её место. Между полями до трёх поработавших зрителей уступают место очереди.</p>
+ <div id="line">${g.queue.map((p, i) => "<span>" + (i + 1) + ". " + esc(p.name) + "</span>").join("") || "Пока пусто. Вступить — !play"}</div>${button("test", "Тестовый чат", "red")}`,
+    "sim",
+  );
+  el("test").onclick = simulator;
+}
+
+function alarm() {
+  const root = el("alarm"),
+    active = g.phase === "alarm",
+    waiting = g.waiting;
+  sound.alert(waiting && !busy);
+  if (!active) {
+    root.innerHTML = "";
     return;
   }
+  const cls = waiting ? "urgent" : "counting";
+  if (!root.childElementCount || root.className !== cls) {
+    root.className = cls;
+    root.innerHTML = `<article>${waiting ? `<h2>НУЖНЫ<br>ДОБРОВОЛЬЦЫ!</h2><p>${g.finalRecruit ? "Пусть от вас останется хоть что-то." : "Игрушки закончились. Отзовись в чате!"}</p>` : ""}<div><b>!play</b> <time id="clock"></time></div>
+ ${!twitch.profile ? button("rescue", waiting ? "+ Доброволец" : "+1") + (waiting ? button("talk", "Чат") : "") : ""}${button("finishRecruit", waiting ? "Закрыть набор" : "×")}</article>`;
+    if (!twitch.profile) {
+      el("rescue").onclick = () => add(1);
+      if (waiting) el("talk").onclick = simulator;
+    }
+    el("finishRecruit").onclick = () => {
+      if (busy) return;
+      g.close();
+      transition();
+    };
+  }
+  if (waiting && g.finalRecruit)
+    root.querySelector("p")!.textContent =
+      "Последняя банка · " + g.queue.length + " душ";
+  el("clock").textContent =
+    String(Math.floor(Math.ceil(g.time) / 60)).padStart(2, "0") +
+    ":" +
+    String(Math.ceil(g.time) % 60).padStart(2, "0");
+}
+let lastMode = g.mode;
+function transition(origin = -1) {
+  redraw(true, origin);
+  if (lastMode === g.mode) return;
+  lastMode = g.mode;
+  if (g.ended) return;
+  const mode = g.mode;
+  const text =
+    mode === "wood" ? "Брак" : mode === "chat" ? "ЧАТ" : "Дальше сам.";
+  busy = true;
+  sound.alert(false);
+  sound.metal();
+  scene.className = "interlude " + mode;
+  scene.innerHTML = `<div>${mode === "solo" ? asset("hand") + figure(g.host.toy!, "idle", portrait()) : mode === "chat" ? streamSouls(15) + figure(g.chat.toy!) : asset("wood5")}${label(text)}
+ <p>${mode === "solo" ? "Набор добровольцев окончен. Одна ошибка — и всё." : mode === "wood" ? "Повторному использованию не подлежит." : "Один на всех. Остались это поле и ещё одно."}</p></div>`;
+  if (g.solo) sound.tune("solo");
+  setTimeout(() => {
+    scene.innerHTML = "";
+    busy = false;
+    redraw();
+  }, 1900);
+}
+let prev = performance.now(),
+  mothClock = 0;
+setInterval(() => {
+  const now = performance.now(),
+    dt = (now - prev) / 1000;
+  prev = now;
   if (
-    g.phase === "credits" ||
-    g.phase === "lost" ||
-    (g.solo && !g.ended && cmd !== "!leave")
+    modal.childElementCount ||
+    busy ||
+    scene.childElementCount ||
+    g.ended ||
+    lobby
   )
     return;
-  if (busy || pending.length) {
-    if (pending.length < 1000) pending.push([n, cmd, key]);
-    return;
+  if (g.phase === "alarm") {
+    g.tick(dt * speed);
+    if (g.phase === "alarm") alarm();
+    else transition();
   }
-  send(n, cmd, key);
-}
-setInterval(() => {
-  if (!busy && pending.length) {
-    const batch = pending.splice(0, 100);
-    for (const [n, c, k] of batch) send(n, c, k, false);
-    sync();
+  if (g.has("moth") && !g.waiting && g.first !== -1) {
+    mothClock += dt;
+    if (g.moth >= 0 && mothClock > 4) {
+      g.cells[g.moth].black = true;
+      g.moth = -1;
+      mothClock = 0;
+      field(g);
+      sound.noise(0.17, 0.55, 1400);
+    }
+    if (g.moth < 0 && mothClock > 8) {
+      const food = g.cells.flatMap((c, i) =>
+        c.open && !c.mine && c.adj && !c.black ? [i] : [],
+      );
+      if (food.length) {
+        g.moth = food[Math.floor(Math.random() * food.length)];
+        field(g);
+        sound.noise(0.46, 0.19, 2800);
+      }
+      mothClock = 0;
+    }
   }
 }, 100);
-function send(n: string, cmd: string, key?: string, refresh = true) {
-  const p = g.people.find(
-    (p) => p.key === (key || "local:" + n.trim().toLowerCase()),
-  );
-  if (!cmd.trim().startsWith("!")) {
-    if (speech.post(p, cmd, selected)) hide();
-    else if ($("log"))
-      $("log").textContent =
-        "Нужен участник игры и короткое сообщение без ссылок. Между репликами сделай паузу.";
-    return;
-  }
-  const body = p?.out
-    ? document.querySelector('[data-body="' + p.id + '"]')
-    : null;
-  const wasReady = p?.ready,
-    oldHand = p?.hand;
-  const count = g.people.length;
-  const result = g.command(n, cmd, Date.now(), key);
-  if (g.people.length > count) arrival(g.people.at(-1)!);
-  if (p && !p.present) speech.clear(p.key);
-  if ($("log") && !key) $("log").textContent = result;
-  if (body && p?.ready) {
-    const [x, y] = center(body);
-    const crawl = document.createElement("div");
-    crawl.className = "returning";
-    crawl.innerHTML = stick(p);
-    $("effect").append(crawl);
-    const streak = document.createElement("div");
-    streak.className = "streak";
-    streak.style.cssText = `left:${x}px;top:${y}px;width:${Math.hypot(970 - x, 445 - y)}px;rotate:${Math.atan2(445 - y, 970 - x)}rad`;
-    $("effect").append(streak);
-    setTimeout(() => streak.remove(), 1800);
-    crawl
-      .animate(
-        [
-          { left: x + "px", top: y + "px" },
-          { left: "970px", top: "445px" },
-        ],
-        { duration: 930, easing: "ease-in" },
-      )
-      .finished.then(() => crawl.remove());
-  }
-  if (
-    p?.hand &&
-    p.hand !== oldHand &&
-    p.hand > Date.now() &&
-    cmd.trim().toLowerCase() === "!me"
-  ) {
-    page = Math.max(0, Math.floor(g.available.indexOf(p) / 12));
-    if (!key) hide();
-  }
-  if (
-    refresh &&
-    (!key ||
-      count !== g.people.length ||
-      (p && (wasReady !== p.ready || oldHand !== p.hand)))
-  )
-    sync();
+setInterval(() => bubbles.draw(selected, stage, scale()), 45);
+function pick(p?: Player) {
+  if (g.locked || g.hero) return toast("Куклу уже не сменить");
+  if (!p) return toast("Ждём !play");
+  if (lobby) begin();
+  selected = p === selected ? undefined : p;
+  if (selected) selected.hand = 0;
+  sound.tone(470, 250, 0.2);
+  redraw(false);
 }
-function add(k: number) {
-  for (let i = 0; i < k; i++) {
-    let n: string;
-    do {
-      n = names[serial] || "Сапёр_" + (serial + 1);
-      serial++;
-    } while (g.people.some((p) => p.name.toLowerCase() === n.toLowerCase()));
-    send(n, "!play", undefined, false);
-  }
-  sync();
-}
-function roster() {
-  const people = g.people.filter((p) => p.key.startsWith("local:"));
-  const r = $("roster"),
-    scroll = r.scrollTop;
-  r.innerHTML = people
-    .map(
-      (p) =>
-        `<div>${esc(p.name)} · ${p.dead ? "погиб" : p.out ? "выбыл" : !p.present ? "ушёл" : "в строю"}${!p.dead ? `<button data-id="${p.id}">${p.ready ? "!me" : "!play"}</button>${p.ready ? `<button data-id="${p.id}">!leave</button>` : ""}` : ""}</div>`,
-    )
-    .join("");
-  r.scrollTop = scroll;
-  r.onclick = (e) => {
-    const b = (e.target as Element).closest("button");
-    if (b) send(g.people[Number(b.dataset.id)].name, b.textContent!);
-  };
-}
-function chat() {
-  if (busy) return;
-  modal(
-    "chat",
-    "Симулятор чата",
-    `<div class="row"><button id="one">+1</button><button id="five">+5</button><button id="many">+20</button><button id="empty">Убрать тестовых</button></div>
- <form id="message"><input required name="nick" placeholder="Ник" maxlength="25"><input required name="cmd" placeholder="Текст или !play" value="!play" maxlength="160" list="commands"><datalist id="commands"><option>!play</option><option>!me</option><option>!leave</option></datalist><button>Отправить</button></form>
- <div id="log">Введи команду или текст для облачка участника.</div>
- <div id="roster" class="inset"></div><div class="row"><button id="reveal">${show ? "Скрыть" : "Показать"} мины</button><button id="done">К игре</button></div>`,
-  );
-  click("one", () => add(1));
-  click("five", () => add(5));
-  click("many", () => add(20));
-  click("empty", () => {
-    for (const p of g.people.filter(
-      (p) => p.present && p.key.startsWith("local:"),
-    )) {
-      g.command(p.name, "!leave");
-      speech.clear(p.key);
-    }
-    sync();
-  });
-  click("done", hide);
-  click("reveal", () => {
-    show = !show;
-    board();
-    hide();
-  });
-  $("message").onsubmit = (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target as HTMLFormElement);
-    const text = String(f.get("cmd"));
-    if (!text.trim().startsWith("!") && !speech.enabled) {
-      $("log").textContent = "Облачка отключены в настройках.";
-      return;
-    }
-    send(String(f.get("nick")), text);
-  };
-  roster();
-}
-let attempt: Twitch | undefined;
-let started = false;
-function twitchMenu() {
-  if (busy) return;
-  modal(
-    "twitch",
-    icon("bomb") + "Чат, разминируй!",
-    `
-    <form id="connect">
-      ${splash}
-      <label for="login">Канал Twitch</label>
-      <input id="login" name="login" placeholder="Ник канала" autocomplete="off" spellcheck="false" maxlength="27" required>
-      <div id="status" role="status"></div>
-      <div class="row"><button id="go">${icon("twitch")}Подключиться</button><button type="button" id="local">${computer}Локальная игра</button></div>
-    </form>`,
-  );
-  const input = $("login") as HTMLInputElement,
-    go = $("go") as HTMLButtonElement;
-  input.value = twitch.profile?.login || localStorage.getItem("login") || "";
-  if (!started) {
-    $("modal").classList.add("start");
-    $("x").textContent = "?";
-    $("x").setAttribute("aria-label", "Как играть?");
-    click("x", () => {
-      cancelConnection();
-      help();
-    });
-  } else $("status").textContent = "Смена канала начнёт новую сессию.";
-  input.focus();
-  input.select();
-  click("local", () => {
-    if (started && !twitch.profile) return hide();
-    launch();
-  });
-  $("connect").onsubmit = async (e) => {
-    e.preventDefault();
-    const login = channelName(input.value);
-    if (!login) {
-      $("status").textContent = "Укажи ник канала латиницей, без ссылки.";
-      input.focus();
-      return;
-    }
-    if (login === twitch.profile?.login) return hide();
-    go.disabled = input.disabled = true;
-    $("status").textContent = "Подключаемся к #" + login + "…";
-    const next = (attempt = client());
-    const ok = await next.connect(login).catch(() => false);
-    if (next !== attempt) return;
-    attempt = undefined;
-    if (ok) {
-      localStorage.setItem("login", login);
-      launch(next);
-    } else {
-      next.disconnect();
-      input.disabled = go.disabled = false;
-      $("status").textContent =
-        "Чат не ответил. Проверь ник и соединение или выбери локальную игру.";
-      input.focus();
-    }
-  };
-}
-function cancelConnection() {
-  attempt?.disconnect();
-  attempt = undefined;
-}
-function launch(next?: Twitch) {
-  twitch.disconnect();
-  twitch = next ?? client();
-  started = true;
-  pending.length = 0;
-  if (avatar) URL.revokeObjectURL(avatar);
-  avatar = "";
-  newField(g.config, false, true);
-  if (!next) add(12);
-  updateChannel();
-  if (localStorage.getItem("skipHelp") !== "1") help();
-}
-function help() {
-  if (busy) return;
-  modal(
-    "help",
-    "Как играть?",
-    `
-    <div id="manual">
-    <div class="rule">${icon("chat")}<p><b>Зрители — твои жизни.</b> В чате <b>!play</b> добавляет героя, <b>!me</b> поднимает руку, <b>!leave</b> выводит из игры. ${!twitch.profile ? "Кнопка с облачком открывает тестовый чат." : ""}</p></div>
-    <div class="rule">${icon("avatar")}<p><b>Выбери человечка.</b> Он станет курсором. Левой кнопкой применяй инструмент, правой меняй лопату на флажок и обратно.</p></div>
-    <div class="rule">${icon("mine")}<p><b>Открой все безопасные клетки.</b> Первый ход безопасен. Цифра показывает число мин вокруг. Чёрная клетка скрывает цифру.</p></div>
-    <div class="rule">${icon("flag")}<p><b>У флажка есть запал.</b> Каждая установка отнимает у зрителя руку или ногу даже на пустой клетке. Мина остаётся. Снять флаг можно бесплатно.</p></div>
-    <div class="rule">${icon("bomb")}<p><b>Копнул мину — выбыл.</b> Во время сирены или между полями выживший может вернуться через <b>!play</b>. Инструмент в зубах означает последнюю попытку. Если никто не придёт, дальше играешь сам.</p></div>
-    <div class="keys">${hotkeys ? "Пробел — случайный зритель · Esc — отпустить · F1 — помощь<br>F2 — новое поле · F3 — чат · F4 — настройки" : "Горячие клавиши отключены в настройках."}</div>
-    <div class="row"><label><input id="skipHelp" type="checkbox" ${localStorage.getItem("skipHelp") === "1" ? "checked" : ""}> Больше не показывать</label><button id="understood">${started ? "Всё понятно" : "Назад"}</button></div></div>`,
-  );
-  $("skipHelp").onchange = () =>
-    localStorage.setItem(
-      "skipHelp",
-      ($("skipHelp") as HTMLInputElement).checked ? "1" : "0",
-    );
-  click("understood", hide);
-  $("understood").focus();
-}
-function end() {
-  if (busy) return;
-  modal(
-    "end",
-    "Завершить сессию",
-    '<p>Перейти к общей фотографии и титрам?</p><div class="row"><button id="yes">Завершить</button><button id="no">Отмена</button></div>',
-  );
-  click("yes", credits);
-  click("no", hide);
-}
-click("gear", settings);
-click("avatar", settings);
-click("chat", chat);
-click("twitch", twitchMenu);
-click("restart", () => restart());
-click("end", end);
-click("help", help);
-window.onkeydown = (e) => {
-  if (!hotkeys || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (e.key === "Escape") {
-    if (menu) hide();
-    else if ($("skip")) $("skip").click();
-    else if (!busy && !g.ended && !g.solo) choose();
-    return;
-  }
-  if (menu || busy || g.ended) return;
-  const f: Record<string, () => void> = {
-    Space: randomPlayer,
-    F1: help,
-    F2: () => restart(),
-    F3: chat,
-    F4: settings,
-  };
-  if (f[e.code]) {
-    e.preventDefault();
-    if (!e.repeat) f[e.code]();
-  }
-};
-async function entrance() {
-  hide();
-  busy = true;
-  seenSolo = true;
-  flag = false;
-  stage.classList.add("cinema");
-  sound.alert(false);
-  html("scene", '<div class="blackout">Набор добровольцев окончен</div>');
-  await sleep(1450);
-  sound.tune("solo");
-  html(
-    "scene",
-    `<div class="film"><div class="grab">${hand()}</div><div class="dropped">${stick(g.host, "sad")}</div><div class="shovel"><svg viewBox="0 0 70 100" fill="#aaa" stroke="black" stroke-width="5"><path d="M37 18v52M37 17Q9 1 43 4q12 1-6 13M23 63h28Q36 125 23 63Z"/></svg></div><h2>Дальше сам.</h2></div>`,
-  );
-  await sleep(1320);
-  sound.noise(0.26, 0.65, 650);
-  await sleep(720);
+function begin() {
+  lobby = false;
+  g.checkReserve();
+  transition();
   sound.metal();
-  await sleep(1450);
-  stage.classList.remove("cinema");
-  html("scene", "");
-  busy = false;
-  updateCursor();
-}
-function lineup(players: Player[], dance = false) {
-  const rows = Math.max(1, Math.ceil(Math.sqrt(players.length / 3.5)));
-  const size = Math.min(
-    192,
-    1340 / Math.max(1, Math.ceil(players.length / rows)),
-    (dance ? 335 : 393) / rows,
-  );
-  return `<div class="lineup ${dance ? "dance" : ""}">${players.map((p, i) => `<div style="width:${size}px;animation-delay:-${i * 0.18}s">${stick(p, "happy")}<label style="font-size:${Math.min(26, size * 0.17)}px">${esc(p.name)}</label></div>`).join("")}</div>`;
-}
-async function ending() {
-  sound.alert(false);
-  sound.tune("none");
-  portrait();
-  const won = g.phase === "won";
-  if (won) {
-    if (g.solo) {
-      html("scene", `<div class="film lonely">${stick(g.host, "sad")}</div>`);
-      await sleep(900);
-    }
-    const players = g.solo
-      ? [g.host]
-      : g.people.filter((p) => !p.dead && (p.present || p.out));
-    sound.tune(g.solo ? "alone" : "crew");
-    html(
-      "scene",
-      `<div class="victory">${g.solo ? `<div class="sprinkle">${hand()}</div><div class="confetti">${Array.from({ length: 85 }, (_, i) => `<i style="--dx:${Math.sin(i * 79.345) * 630}px;background:${["#ca1515", "#1356c0", "white", "#eabe1d"][i % 4]};animation-delay:${i * 0.018 + 0.48}s"></i>`).join("")}</div>` : ""}
- <h2>${g.solo ? "Какой ценой…" : "Разминировали!"}</h2>
- ${lineup(players, true)}
- <div class="row"><button id="nextField">Следующее поле</button><button id="finish">Завершить сессию</button></div></div>`,
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const grid = el("grid");
+    grid.animate([{ opacity: 0.53 }, { opacity: 1 }], {
+      duration: 440,
+      easing: "ease-out",
+    });
+    el("amber").animate(
+      [{ opacity: 0.05 }, { opacity: 0.97, offset: 0.43 }, {}],
+      600,
     );
-    busy = false;
-    click("nextField", () => newField(g.config));
-    click("finish", credits);
+  }
+}
+function canPlay() {
+  return (
+    !busy &&
+    !lobby &&
+    !g.ended &&
+    !modal.childElementCount &&
+    !scene.childElementCount &&
+    !g.waiting
+  );
+}
+stage.onpointermove = (e) => {
+  track(e);
+  if (busy) return;
+  aim();
+};
+stage.onpointerleave = () => {
+  release();
+};
+el("grid").onpointerover = (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>(".cell");
+  if (!b) return;
+  const i = Number(b.dataset.cell);
+  if (g.moth === i) {
+    g.moth = -1;
+    mothClock = 0;
+    field(g);
+    sound.noise(0.25, 0.22, 4800);
+  }
+  el("grid")
+    .querySelectorAll(".mirror,.near")
+    .forEach((k) => k.classList.remove("mirror", "near"));
+  if (g.has("mirror")) el("grid").children[g.mirror(i)].classList.add("mirror");
+  if (g.has("cross"))
+    g.around(i).forEach((j) => el("grid").children[j].classList.add("near"));
+};
+async function turn(i: number, isPin: boolean) {
+  if (!canPlay()) return;
+  const p = selected;
+  const error = g.validate(i, p, isPin);
+  if (error || !p?.toy) {
+    if (error !== "Клетка уже открыта") toast(error);
     return;
   }
-  const mines = g.cells
-    .map((c, i) => (c.mine && !c.open ? i : -1))
-    .filter((i) => i >= 0);
-  html("scene", '<div class="block"></div>');
-  const start = performance.now();
-  let fired = 0;
-  while (fired < mines.length) {
-    const end = Math.ceil(
-      ((performance.now() - start + 35) / 1250) * mines.length,
-    );
-    if (fired < end) sound.pop();
-    while (fired < end && fired < mines.length)
-      burst($("grid").children[mines[fired++]], true);
-    await sleep(120);
-  }
-  document
-    .querySelectorAll<HTMLElement>(".body,.trace,.cell>.relic")
-    .forEach((el, i) => {
-      if (el.dataset.body === "-1") return;
-      el.animate(
-        [
-          { transform: "none" },
-          {
-            transform: `translate(${i % 2 ? "-" : ""}640px,-650px) rotate(690deg)`,
-            opacity: 0,
-          },
-        ],
-        { duration: 730, fill: "forwards" },
-      );
-    });
-  const rem = document.querySelector<HTMLElement>('[data-body="-1"]')!;
-  const [x, y] = center(rem);
-  html(
-    "scene",
-    `<div class="take" style="left:${x - 42}px;top:${y - 433}px">${hand()}</div>`,
-  );
-  await sleep(1150);
-  rem.style.visibility = "hidden";
-  $("scene")
-    .querySelector(".take")!
-    .insertAdjacentHTML("beforeend", stick(g.host, "fallen"));
-  await sleep(950);
-  html("scene", '<div class="blackout">Не вышло.</div>');
-  await sleep(1750);
-  credits();
-}
-function credits() {
-  hide();
+  const t = p.toy,
+    before = t.damage;
   busy = true;
+  pointer(g, p, isPin, portrait(), true);
+  el("cursor").classList.add("hit");
+  strike(g.cells[i].flag);
+  if (g.cells[i].flag) liftPin(el("grid").children[i]);
+  await sleep(175);
+  el("cursor").classList.remove("hit");
+  const from = location();
+  let impact = i;
+  const result = g.act(i, p, isPin);
+  followThrough(result === "blast" || result === "boom");
+  if (result === "blast" || result === "boom") {
+    impact =
+      !isPin &&
+      g.has("mirror") &&
+      g.cells[g.mirror(i)].tags.some((tag) => tag.toy === t && tag.body)
+        ? g.mirror(i)
+        : i;
+    const [cx, cy] = point(impact, g.n);
+    explode(cx, cy, t.kind, before, t.damage, result === "boom");
+    sound.pop(result === "boom");
+    if (t.kind === 1 || t.kind === 7)
+      setTimeout(() => sound.tone(1190, 580, 0.27, 0.15), 450);
+    if (t.dead) toast("Списан. По собственному желанию.");
+    else if (!p.ready) toast(p.name + " · Возврат через !play", 1550);
+    else toast("Минус деталь. Осталось " + (5 - t.damage), 1300);
+  } else if (result === "protected") {
+    sound.metal();
+    toast("Нить выдержала.");
+  } else if (result === "dig") {
+    sound.noise(0.19, 0.42, 2800);
+    sound.tone(230, 110, 0.14);
+  } else sound.metal();
+  busy = false;
+  transition(i);
+  if (result === "boom" || result === "blast") {
+    if (g.cells[impact].tags.some((tag) => tag.toy === t && tag.body))
+      land(el("grid").children[impact], from, point(impact, g.n), 690 / g.n);
+    react("shock");
+  } else if (result === "dig") {
+    const [x, y] = point(i, g.n);
+    threadCut(x, y);
+    react("relief");
+  }
+  if (g.ended) {
+    busy = true;
+    el("toast").innerText = "";
+    if (g.phase === "lost") {
+      const mines = g.cells.flatMap((c, j) => (c.mine && !c.open ? [j] : []));
+      mines.slice(0, 20).forEach((j, k) =>
+        setTimeout(
+          () => {
+            const [x, y] = point(j, g.n);
+            explode(x, y);
+            if (k < 7) sound.pop();
+          },
+          ((k + 1) * 900) / Math.min(20, mines.length),
+        ),
+      );
+    }
+    await sleep(g.phase === "lost" ? 1350 : 680);
+    busy = false;
+    if (g.outcome) finish();
+    else victory();
+  }
+}
+function cellAction(e: MouseEvent) {
+  e.preventDefault();
+  const b = (e.target as Element).closest<HTMLElement>(".cell");
+  if (b) void turn(Number(b.dataset.cell), pin || e.type === "contextmenu");
+}
+el("grid").onclick = cellAction;
+el("grid").oncontextmenu = cellAction;
+function victory() {
+  bubbles.clear();
+  sound.tune("crew");
+  react("win");
+  scene.className = "victory";
+  scene.innerHTML = `<div class="banner">${label("Поле " + g.wins + " пройдено!")}<p>${g.mode === "chat" ? "Ещё одно поле. Обещаю." : g.rotated.length ? "Ещё одна смена без происшествий." : "Можно выдохнуть. Ненадолго."}</p>
+ ${button("next", g.offer ? "Продолжить" : "Следующее поле", "red")}${button("stop", "Закончить смену")}</div>`;
+  el("next").onclick = () => {
+    if (g.offer) trade(g, portrait(), finish, deal);
+    else deal();
+  };
+  el("stop").onclick = finish;
+}
+function deal() {
+  const cards = g.deal();
+  if (!cards.length) return next();
+  scene.className = "deal";
+  scene.innerHTML = `<h2>${cards.length > 1 ? "Выбери одно условие" : "Кукольник решил"}</h2><article>${cards.map((k) => `<button class="paper choice" data-card="${k}">${asset("cards" + ruleIds.indexOf(k))}<h3>${rules[k][0]}</h3><p>${g.known.has(k) ? rules[k][1] : "?"}</p></button>`).join("")}</article>`;
+  scene
+    .querySelectorAll<HTMLButtonElement>(".choice")
+    .forEach((b) => (b.onclick = () => next(b.dataset.card as Rule)));
+}
+function next(rule?: Rule) {
+  scene.innerHTML = "";
+  g.start(config, false, rule ? [rule] : []);
   selected = undefined;
-  updateCursor();
+  mothClock = 0;
+  if (g.rotated.length)
+    toast(
+      "Вы достаточно постарались · " + g.rotated.map((p) => p.name).join(", "),
+      3650,
+    );
+  begin();
+}
+function reset() {
+  scene.innerHTML = "";
+  sound.tune("none");
+  sound.atmosphere(0);
+  el("toast").innerText = "";
+  const locals = !twitch.profile;
+  g = new Game([], config);
+  serial = 0;
+  lastMode = g.mode;
+  lobby = true;
+  pin = false;
+  selected = undefined;
+  if (locals) add(6);
+  redraw();
+}
+function finish() {
+  hide();
   sound.alert(false);
   sound.atmosphere(0);
-  sound.tune("credits");
-  const v = ++sceneId;
-  const lost = g.phase === "lost";
+  bubbles.clear();
   g.phase = "credits";
-  const all = g.people.filter(
-    (p) => p.present || p.moves || p.out || p.key.startsWith("twitch:"),
-  );
-  const alive = all.filter((p) => !p.dead).sort((a, b) => a.damage - b.damage);
-  if (!lost) alive.unshift(g.host);
-  const dead = all.filter((p) => p.dead);
-  const sum = (f: (p: Player) => number) => all.reduce((a, p) => a + f(p), 0);
-  const awards = (
-    [
-      ["opened", "Золотая лопата"],
-      ["saves", "Спаситель стримера"],
-      ["returns", "Вернулся вопреки здравому смыслу"],
-      ["blasts", "Несгораемый"],
-    ] as const
-  )
-    .map(([field, name]) => {
-      const p = all.slice().sort((a, b) => b[field] - a[field])[0];
-      return p?.[field] ? `<p>${name}<br><b>${esc(p.name)}</b></p>` : "";
-    })
-    .join("");
-  const memorial = dead.length
-    ? `<h2>Памяти погибших</h2><div class="obits">${dead.map((p) => `<div>${stick(p, "portrait")}<label>${esc(p.name)}</label></div>`).join("")}</div><p>Их жертва была совершенно необязательной.</p>`
-    : "";
-  html(
-    "scene",
-    `<div class="credits">
- <div class="photo">${lineup(alive)}<h2>Чат, разминируй!</h2></div>
- <div id="roll"><h2>ЧАТ, РАЗМИНИРУЙ!</h2>
- <p>В главной роли<br>${esc(g.host.name)}</p><h2>Добровольцы</h2>
- ${all.map((p) => `<div class="credit"><b>${esc(p.name)}</b><span>Открыто клеток · ${p.opened}</span></div>`).join("")}
- <h2>За время операции</h2><p>Пройдено полей · ${g.wins}<br>Открыто клеток · ${sum((p) => p.opened) + g.host.opened}<br>Взорвано мин · ${g.detonated}<br>Потеряно рук · ${sum((p) => Number(p.damage > 0) + Number(p.damage >= 4))}<br>Потеряно ног · ${sum((p) => Number(p.damage >= 2) + Number(p.damage >= 3))}</p>
- ${awards ? "<h2>Номинации</h2>" + awards : ""}${memorial}</div>
- <button id="skip">Пропустить</button></div>`,
-  );
-  const done = () => {
-    if (v !== sceneId) return;
-    sceneId++;
-    sound.tune("none");
-    pending.length = 0;
-    html(
-      "scene",
-      '<div class="blackout">Конец.<button id="again">Новая сессия</button></div>',
-    );
-    click("again", () => newField(g.config, false, true));
-  };
-  click("skip", done);
-  setTimeout(() => {
-    if (sceneId === v) sound.noise(0.24, 0.5, 4800);
-  }, 1200);
-  const roll = $("roll"),
-    height = roll.offsetHeight + 870;
-  roll.animate(
-    [
-      { transform: "translateY(0)" },
-      { transform: "translateY(-" + height + "px)" },
-    ],
-    { delay: 3100, duration: height * 10, easing: "linear", fill: "forwards" },
-  ).onfinish = done;
+  if (!g.outcome) g.outcome = "manual";
+  el("alarm").innerHTML = "";
+  aim();
+  const photos = () =>
+    album(g, portrait(), reset, () => {
+      reset();
+      login(true);
+    });
+  if (g.outcome === "manual") photos();
+  else story(g, portrait(), photos);
 }
-sync();
-portrait();
-twitchMenu();
+function confirm(end: boolean) {
+  panel(
+    `<h2>${end ? "Завершить смену?" : "Распустить поле?"}</h2><p>${end ? "Перейдём к общей фотографии и личным делам." : "Все куклы взорвутся. Травмы останутся прежними, а доля скрытых чисел вырастет на 5 процентных пунктов, до 50%."}</p>
+ ${button("yes", end ? "К фотографии" : "Перезапустить", "red")}${button("no", "Назад")}`,
+    "confirm",
+  );
+  el("no").onclick = hide;
+  el("yes").onclick = async () => {
+    if (end) return finish();
+    hide();
+    busy = true;
+    document
+      .querySelectorAll<HTMLElement>(".person")
+      .forEach((b) => burst(b.offsetLeft + 78, b.offsetTop + 100, "kit3", 6));
+    sound.pop(true);
+    toast("Зря…", 1400);
+    stage.classList.add("regret");
+    await sleep(900);
+    busy = false;
+    stage.classList.remove("regret");
+    selected = undefined;
+    g.start(config, true);
+    mothClock = 0;
+    if (lobby) redraw();
+    else begin();
+  };
+}
+const actions: Record<string, () => void> = {
+  start: begin,
+  chat: simulator,
+  invite: simulator,
+  queue,
+  gear: settings,
+  avatar: settings,
+  help: () => instructions(),
+  twitch: () => login(),
+  title: () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else
+      void document.documentElement
+        .requestFullscreen()
+        .catch(() => toast("Полноэкранный режим недоступен"));
+  },
+  sound: () => {
+    sound.muted = !sound.muted;
+    sound.volume();
+    status();
+  },
+  dice: () => {
+    const a = g.available;
+    const others = a.filter((p) => p !== selected);
+    if (others.length) pick(others[Math.floor(Math.random() * others.length)]);
+    else if (!selected) pick(a[0]);
+    else toast("Уже выбран единственный доброволец");
+  },
+  restart: () => confirm(false),
+  end: () => confirm(true),
+  rip: () => {
+    pin = false;
+    aim();
+  },
+  pin: () => {
+    pin = true;
+    aim();
+  },
+};
+el("shop").addEventListener("click", (e) => {
+  if (busy || modal.childElementCount || scene.childElementCount || g.ended)
+    return;
+  const target = (e.target as HTMLElement).closest("button");
+  if (!target) return;
+  if (target.dataset.id !== undefined)
+    return pick(g.people[Number(target.dataset.id)]);
+  if (target.dataset.rule) {
+    const k = target.dataset.rule as Rule;
+    return toast(
+      g.known.has(k) ? rules[k][1] : "Условие пока неизвестно. Присмотрись.",
+      4000,
+    );
+  }
+  actions[target.id]?.();
+});
+window.onkeydown = (e) => {
+  if (e.repeat || busy) return;
+  if (e.key === "Escape" && modal.childElementCount) {
+    el("close")?.click();
+    return;
+  }
+  if (!hot || modal.childElementCount || scene.childElementCount || g.ended)
+    return;
+  const k = (
+    {
+      F1: "help",
+      F2: "restart",
+      F3: "chat",
+      F4: "gear",
+      Space: "dice",
+    } as Record<string, string>
+  )[e.code];
+  if (k) {
+    e.preventDefault();
+    actions[k]();
+  }
+  if (e.key === "Escape" && !g.locked && !g.hero) {
+    selected = undefined;
+    redraw(false);
+  }
+};
+// Keep keyboard focus on the active scene, including when streaming via OBS.
+function layers() {
+  el("shop").inert =
+    !!modal.childElementCount ||
+    !!scene.childElementCount ||
+    el("alarm").matches(".urgent:not(:empty)");
+  scene.inert = !!modal.childElementCount;
+  el("alarm").inert = scene.inert || !!scene.childElementCount;
+}
+for (const layer of [scene, modal, el("alarm")])
+  new MutationObserver(layers).observe(layer, { childList: true });
+redraw();
+login(true);

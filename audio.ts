@@ -113,6 +113,22 @@ class Mixer {
       level ? 0.62 : 0.08,
     );
   }
+  box(complete: boolean) {
+    clearInterval(this.loop);
+    const notes = [784, 659, 988, 880, 0, 659, 784, 587, 523, 494, 0, 392, 523];
+    let i = 0;
+    this.loop = window.setInterval(() => {
+      const f = notes[i++];
+      if (f) {
+        this.tone(f, f, 0.98, 0.14, 0, "sine", true);
+        this.tone(f * 2, f * 2, 0.24, 0.046, 0, "triangle", true);
+      }
+      if (i === (complete ? notes.length : 8)) {
+        clearInterval(this.loop);
+        if (!complete) this.noise(0.22, 0.39, 940);
+      }
+    }, 320);
+  }
   pop(loud = false) {
     this.noise(loud ? 0.83 : 0.44, 1, 1450 - this.ambienceLevel * 225);
     this.tone(loud ? 120 : 225, 30, 0.55, 0.42, 0, "triangle");

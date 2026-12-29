@@ -8,7 +8,7 @@ const vite = await createServer({
 });
 await vite.listen();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
-const p = await browser.newPage({ viewport: { width: 1536, height: 864 } });
+const p = await browser.newPage({ viewport: { width: 1672, height: 941 } });
 p.setDefaultTimeout(7500);
 const errors = [];
 p.on("pageerror", (e) => errors.push(String(e)));
@@ -16,10 +16,23 @@ p.on("console", (m) => {
   if (["warning", "error"].includes(m.type())) errors.push(m.text());
 });
 const click = (s) => p.click("#" + s);
-const shot = async (n) =>
-  p.screenshot({
-    path: (n.startsWith("/") ? "" : "screenshots/") + n + ".png",
+const shot = async (n) => {
+  if (!n.startsWith("/")) {
+    const rect = await p.locator("#stage").boundingBox();
+    const room = await p.locator("#room").boundingBox();
+    if (Math.abs(rect.x - room.x) > 1 || Math.abs(rect.y - room.y) > 1)
+      console.warn("Scene offset:", n, rect, room);
+  }
+  return p.screenshot({
+    path:
+      (n.startsWith("/")
+        ? ""
+        : (process.env.SHOTS ?? "/tmp/workshop-shots") + "/") +
+      n +
+      ".jpg",
+    quality: 94,
   });
+};
 const cell = (name) => p.locator('[aria-label="' + name + '"]');
 const move = async (name) => {
   await cell(name).click();
@@ -34,36 +47,12 @@ async function configure(size, mines, seed, speed = 1) {
     await p.fill("[name=" + k + "]", String(v));
   await p.selectOption("[name=speed]", String(speed));
 
-  if (size === 9) await shot("/tmp/options");
+  if (size === 9) {
+    await p.waitForTimeout(320);
+    await shot("options");
+  }
   await click("save");
   await p.waitForSelector("#options", { state: "detached" });
-}
-async function soloSetup(speed = 1) {
-  await local();
-  await click("chat");
-  await click("empty");
-  await click("one");
-  await click("done");
-  await configure(4, 3, 1, speed);
-  await p.locator(".person").click();
-  await move("A1");
-  await move("B3");
-  await p.waitForSelector("#clock");
-}
-async function local() {
-  await p.reload();
-  await click("local");
-  if (await p.locator("#manual").count()) {
-    await p.check("#skipHelp");
-    await click("understood");
-  }
-  await p.waitForSelector(".person");
-}
-async function say(n, text) {
-  await click("chat");
-  await p.fill("[name=nick]", n);
-  await p.fill("[name=cmd]", text);
-  await p.click("#message button");
 }
 async function twitchFlow() {
   let socket,
@@ -100,16 +89,17 @@ async function twitchFlow() {
   });
   await p.reload();
   await p.fill("#login", "invalid login");
-  await click("go");
-  assert.match(await p.innerText("#status"), /ник/);
+  await click("connect");
+  assert.match(await p.innerText("#error"), /ник/);
   await p.fill("#login", "missing");
-  await click("go");
-  await p.waitForSelector("#go:enabled");
-  assert.match(await p.innerText("#status"), /Чат не ответил/);
+  await click("connect");
+  await p.waitForSelector("#login:enabled");
+  assert.match(await p.innerText("#error"), /Нет связи/);
   await p.fill("#login", "#Test_stream");
-  await click("go");
+  await click("connect");
   await p.waitForSelector("#twitch.online");
   await p.waitForSelector("#avatar img");
+  await click("ok");
   assert.equal(joins, 1);
   assert.equal(pongs, 1);
   assert.equal(await p.locator(".person").count(), 0);
@@ -120,7 +110,7 @@ async function twitchFlow() {
   emit("1", "!play");
   emit("1", "!leave");
   emit("2", "!me");
-  await p.waitForSelector(".person b");
+  await p.waitForSelector(".person .wave");
   assert.equal(await p.locator(".person").count(), 1);
   await pick("Лиса");
   await cell("C4").hover();
@@ -151,324 +141,389 @@ async function twitchFlow() {
   assert.equal(joins, 2);
   emit("3", "!leave");
   emit("4", "!me");
-  await p.waitForSelector(".person b");
+  await p.waitForSelector(".person .wave");
   emit("5", "!leave");
-  await p.waitForSelector("#recruit");
-  await click("twitch");
-  await click("local");
-  assert.equal(await p.locator("#twitch.online").count(), 0);
-  assert.equal(await p.locator(".person").count(), 12);
+  await p.waitForSelector("#clock");
   console.log(
     "PASS Twitch IRC, ошибка, аватар, команды, облачко, удаление, повторное подключение (имитация)",
   );
 }
+const local = async () => {
+  await click("local");
+  await p.waitForSelector("#ok");
+  await wait(370);
+  await shot("help");
+  await click("ok");
+  await p.waitForSelector("#modal", { state: "hidden" });
+};
+const wait = async (n) => p.waitForTimeout(n);
+const putPin = async (c) => {
+  await change(c);
+  await p.waitForSelector("#cursor.hit", { state: "detached" });
+};
+const visible = (s) => p.waitForSelector(s);
+const openSolo = async (speed = 1) => {
+  await local();
+  await configure(4, 3, "1", speed);
+  await click("chat");
+  await click("empty");
+  await click("one");
+  await click("close");
+  await click("start");
+  await pick("Лис");
+  await move("A1");
+  await move("B3");
+  await visible("#clock");
+};
 try {
   await p.goto("http://127.0.0.1:5198/");
-  assert.equal(await p.title(), "Чат, разминируй!");
+  assert.equal(await p.title(), "До последней нитки");
+  assert.equal(await p.locator("vite-error-overlay").count(), 0);
+  assert.equal(await p.locator("#modal.intro .marque").count(), 1);
+  assert(await p.locator("#local").isVisible());
   if (part === "live") {
     await p.fill("#login", "TwitchDev");
-    await click("go");
-    await p.waitForSelector("#manual", { timeout: 18000 });
+    await click("connect");
+    await p.waitForSelector("#ok", { timeout: 18000 });
     assert.equal(await p.innerText("#channel"), "● twitchdev");
-    await click("understood");
+    await click("ok");
     await p.waitForFunction(
-      () =>
-        document.querySelector("#avatar img")?.complete &&
-        document.querySelector("#avatar img")?.naturalWidth > 0,
+      () => document.querySelector("#avatar img")?.naturalWidth > 0,
     );
     await shot("twitch");
     await click("twitch");
     await click("local");
-    console.log("PASS TwitchDev, реальный гостевой вход и аватар");
-  }
-  if (!part || part === "mood") {
-    await p.waitForSelector("#connect");
+  } else if (part === "chat") await twitchFlow();
+  else if (part === "crew" || !part) {
+    await wait(1400);
     await shot("start");
-    await click("local");
-    await p.waitForSelector("#manual");
-    await shot("help");
-    await click("understood");
-    await configure(9, 10, 5);
-    await pick("Пиксель");
-    await move("D4");
-    await change("B2");
-    await move("B2");
-    assert.equal(await p.locator("#cursor .injury-1").count(), 1);
-    await move("B2");
-    await move("B2");
-    assert.equal(await p.locator("#cursor .injury-2").count(), 1);
-    await move("B2");
-    await move("B2");
-    assert.equal(await p.locator(".body .injury-3").count(), 1);
-    await pick("Дедуля");
-    await move("I4");
-    await p.waitForSelector('[data-mood="2"]');
-    const body = await p.locator('[data-body="2"] svg').boundingBox();
-    assert(body.width > (await cell("I4").boundingBox()).width * 1.5);
-    await say("Стажёр", "!play");
-    await click("done");
-    await p.waitForSelector(".newcomer");
-    assert((await p.locator(".watching").count()) > 0);
-    await p.mouse.move(7, 300);
-    await p.waitForTimeout(1620);
-    await shot("newcomer");
-    await pick("Котик228");
-    await cell("H8").hover();
-    await p.waitForSelector("#cursor.afraid");
-    await say("Дедуля", "Я тут ещё лежу!");
-    await say("Котик228", "Точно сюда?");
-    await cell("H8").hover();
-    await p.waitForSelector(".thought.chosen:not(.typing)");
-    assert.equal(await p.locator(".thought").count(), 2);
-    assert(await p.locator("[data-body].speaking").count());
-    assert(
-      await p.evaluate(() => {
-        const clues = [
-          ...document.querySelectorAll(".cell:not(.closed,.n0,.black,.crater)"),
-        ].map((c) => c.getBoundingClientRect());
-        return [...document.querySelectorAll(".thought")].every((el) => {
-          const b = el.getBoundingClientRect();
-          return clues.every(
-            (c) =>
-              c.x + c.width / 2 < b.x ||
-              c.x + c.width / 2 > b.right ||
-              c.y + c.height / 2 < b.y ||
-              c.y + c.height / 2 > b.bottom,
-          );
-        });
-      }),
-    );
-    await shot("bubbles");
-    await click("gear");
-    await p.uncheck("[name=bubbles]");
-    await click("save");
-    assert.equal(await p.locator(".thought").count(), 0);
-    await click("gear");
-    await p.check("[name=bubbles]");
-    await click("save");
-    await move("E1");
-    await pick("Удивляка");
-    await move("E9");
-    await p.waitForSelector('[data-mood="3"]');
-    await p.mouse.move(7, 380);
-    await p.waitForTimeout(1600);
-    await shot("dark");
-    console.log(
-      "PASS старт, памятка, урон флагов, встреча, облачка на поле и курсоре, поздняя стадия",
-    );
-  }
-  if (!part || part === "ghost") {
-    await soloSetup();
-    const [pit, head] = await Promise.all([
-      cell("B3").boundingBox(),
-      p.locator(".body .head").boundingBox(),
-    ]);
-    assert(
-      Math.abs(head.x + head.width / 2 - pit.x - pit.width / 2) <
-        pit.width * 0.62,
-    );
-    assert(
-      Math.abs(head.y + head.height / 2 - pit.y - pit.height / 2) <
-        pit.height * 0.62,
-    );
-    await click("talk");
-    await p.locator("#roster button").last().click();
-    await click("done");
-    await p.locator(".person").click();
-    await change("A3");
-    await move("A3");
-    await p.waitForSelector("#clock");
-    await click("join");
-    await p.waitForSelector(".body .dead");
-    const nick = await p.innerText(".body small");
-    await say(nick, "Я за вас болею");
-    await p.waitForSelector(".thought.ghost:not(.typing)");
-    await shot("ghost");
-    await click("end");
-    await click("yes");
-    assert.equal(await p.locator(".photo").getByText(nick).count(), 0);
-    assert.equal(await p.locator(".obits").getByText(nick).count(), 1);
-    await click("skip");
-    await click("again");
-    await p.waitForSelector('[data-mood="0"]');
-    assert.equal(await p.locator(".thought").count(), 0);
-    console.log(
-      "PASS положение при сирене, последняя жизнь, погибший пишет, траурная фотография и сброс",
-    );
-  }
-  if (!part || part === "crew") {
     await local();
-    await configure(9, 10, 5);
-    await pick("Пиксель");
-    await move("D4");
-    assert.match(await p.innerText("#cursor"), /Пиксель/);
-    await change("B2");
-    await move("B2");
-    await move("F2");
-    assert.equal(await p.locator(".cell.marked").count(), 2);
-    await p.keyboard.press("Escape");
-    await p.mouse.move(7, 300);
-    await shot("field");
-    await p.setViewportSize({ width: 854, height: 480 });
-    await shot("/tmp/small");
-    await p.setViewportSize({ width: 1536, height: 864 });
-    await pick("Дедуля");
-    await move("I4");
-    assert.equal(await p.locator(".body").count(), 1);
-    await pick("Котик228");
-    await cell("H8").hover();
-    await p.waitForTimeout(300);
-    await shot("cursor");
-    await click("gear");
-    assert.equal(await p.locator("[name=danger]").count(), 0);
-    await click("save");
-    await change("I6");
-    await move("I6");
-    await move("H7");
-    await pick("Удивляка");
-    await move("E1");
-    await p.keyboard.press("Escape");
-    await pick("Хаос");
-    await move("E9");
-    await p.mouse.move(8, 230);
-    await shot("wounded");
-    await click("end");
-    await click("yes");
-    await shot("group");
-    await click("skip");
-    await click("again");
-    await local();
-    await configure(16, 40, 5);
-    await pick("Котик228");
-    await move("D4");
-    await p.mouse.move(6, 250);
-    await shot("/tmp/large");
+    await configure(9, 10, "1");
+    await wait(350);
+    await shot("ready");
     await click("chat");
     await click("many");
-    await click("many");
-    await click("done");
-    await click("next");
-    await click("prev");
+    await click("close");
+    await visible(".person:nth-child(12)");
+    assert.equal(await p.innerText("#queue"), "Души · 14");
+    const cards = p.locator("#cards .person");
+    assert.equal(await cards.count(), 12);
+    for (const part of [".trunk", ".face"]) {
+      const sources = await cards
+        .locator(part)
+        .evaluateAll((nodes) => nodes.map((n) => n.src));
+      assert.equal(new Set(sources).size, 12);
+    }
+    await wait(3450);
+    await shot("lobby");
+    await click("start");
+    await pick("Лис");
+    await move("E5");
+    await putPin("F2");
+    await putPin("H2");
+    await move("B6");
+    await visible(".body");
+    await pick("Кекс");
+    await cell("G8").hover();
+    await wait(2100);
+    await shot("field");
+    await click("chat");
+    await p.fill("#nick", "Лис");
+    await p.fill("#text", "Точно сюда?");
+    await click("send");
+    await visible(".thought:not(.typing)");
+    await cell("G8").hover();
+    await shot("ghost");
+    await move("C5");
+    await pick("Вася");
+    await move("B4");
+    await pick("Мох");
+    await move("B8");
+    await pick("Проф");
+    await move("F8");
+    await pick("Уголёк");
+    await move("I8");
+    await pick("Снег");
+    await move("G9");
+    await pick("Луна");
+    await move("E8");
+    await pick("Сёма");
+    await cell("H9").hover();
+    await wait(2150);
+    await shot("twilight");
+    await click("end");
+    await click("yes");
+    await visible(".photo");
+    await wait(950);
+    await shot("group");
+    await click("nextPage");
+    await visible(".record");
+    await wait(325);
+    await shot("record");
+    await click("again");
+    await visible("#start");
+  } else if (part === "motion") {
+    await local();
+    await configure(9, 10, "1");
+    await click("chat");
+    await click("five");
+    await click("one");
+    await click("close");
+    await click("start");
+    const green = p.locator(".person:has(.kind7)"),
+      seat = await green.elementHandle();
+    const name = (await green.locator(".tag").first().innerText()).trim(),
+      id = await green.getAttribute("data-id");
+    const submit = async (text) => {
+      await click("chat");
+      await p.fill("#nick", name);
+      await p.fill("#text", text);
+      await click("send");
+      if (await p.locator("#close").isVisible()) await click("close");
+    };
+    await green.hover();
+    await p.waitForFunction(() =>
+      document.getAnimations().some((a) => a.id === "gesture-7"),
+    );
+    await submit("!me");
+    await visible(".person .wave");
+    await wait(330);
+    await shot("wave");
+    await submit("Пожалуйста, не в угол!");
+    await visible(".person.speaking>.tag");
+    await wait(490);
+    await shot("speech");
+    await green.click();
+    await move("E5");
+    await wait(640);
+    for (const position of ["C5", "C6", "E5", "E3", "F2", "B6"]) {
+      await cell(position).hover();
+      if (await p.locator("#cursor.reading").count()) break;
+    }
+    await visible("#cursor.compact.reading");
+    await wait(350);
+    assert(
+      Number(
+        await p
+          .locator("#cursor .doll")
+          .evaluate((e) => getComputedStyle(e).opacity),
+      ) < 0.65,
+    );
+    await shot("aim");
+    await cell("F2").hover();
+    await wait(240);
+    await change("F2");
+    await visible(".fragment.kind7");
+    assert.match(
+      await p
+        .locator(".fragment.kind7")
+        .first()
+        .evaluate((a) => getComputedStyle(a).filter),
+      /hue-rotate/,
+    );
+    assert(await seat.evaluate((s) => s.isConnected));
+    await wait(620);
+    await move("B6");
+    await visible('[data-body="' + id + '"]');
+    await visible(".embers");
+    await wait(151);
+    await shot("impact");
+    await wait(1250);
+    assert.equal(await p.locator(".embers,.flare").count(), 0);
+    await submit("!play");
+    await visible(".queueNotice");
+    await wait(990);
+    await shot("queue");
+    await submit("!me");
+    assert.match(await p.innerText(".queueNotice"), /№ 1/);
+    assert((await p.innerText('[data-tag="' + id + '"]')).includes(name));
+    const free = await p.locator(".person .tag").first().innerText();
+    await click("chat");
+    await p.fill("#nick", free);
+    await p.click('[data-cmd="!leave"]');
+    await click("close");
+    await visible('.person[data-id="' + id + '"]');
+    assert.equal(await p.locator(".queueNotice").count(), 0);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await click("turnScreen");
+    await visible("#stage.turned");
+    await pick(name);
+    await cell("A4").hover();
+    await wait(380);
+    const point = await p.locator("#cursor").boundingBox(),
+      tile = await cell("A4").boundingBox();
+    assert(
+      Math.abs(point.x - tile.x - tile.width / 2) < 3 &&
+        Math.abs(point.y - tile.y - tile.height / 2) < 3,
+    );
+    await shot("portrait");
+    await p.setViewportSize({ width: 844, height: 390 });
+    await wait(300);
+    assert.equal(await p.locator("vite-error-overlay").count(), 0);
+    assert.equal(
+      await p
+        .locator("img")
+        .evaluateAll(
+          (img) => img.filter((i) => !i.complete || !i.naturalWidth).length,
+        ),
+      0,
+    );
+    await shot("mobile");
+  } else if (part === "lost") {
+    await openSolo();
+    await wait(2120);
+    await shot("alarm");
+    await click("rescue");
+    await visible(".counting");
+    await click("finishRecruit");
+    await pick("Кекс");
+    await move("B4");
+    await visible(".urgent");
+    await click("finishRecruit");
+    await visible(".solo");
+    await wait(2400);
+    await cell("C4").hover();
+    await wait(300);
+    await shot("dark");
+    await move("C4");
+    await visible(".ending.lost");
+    await wait(1450);
+    await shot("defeat");
+    await click("album");
+    await visible(".photo");
+  } else if (part === "alone") {
+    await openSolo(30);
+    await visible(".solo");
+    await wait(2200);
+    await putPin("B4");
+    await putPin("B4");
+    await move("A3");
+    await move("A4");
+    await move("D4");
+    await visible(".ending.alone");
+    await wait(1480);
+    await shot("alone");
+  } else if (part === "win") {
+    await local();
+    await configure(4, 3, "1");
+    await click("start");
+    await pick("Вася");
+    for (let j = 0; j < 2; j++) {
+      if (j) await pick("Вася");
+      await move("A1");
+      if (!j) await putPin("B3");
+      await move("A3");
+      await move("A4");
+      await move("D4");
+      await visible("#next");
+      await click("next");
+    }
+    await visible(".choice");
+    await wait(580);
+    await shot("event");
+    await p.locator(".choice").first().click();
+    await visible("#event button");
     await click("restart");
     await click("yes");
-    await p.waitForSelector(".blackout p");
-    assert.match(await p.innerText(".blackout p"), /20%/);
-    await p.waitForSelector(".blackout", { state: "detached" });
+    await wait(1330);
     await click("gear");
-    await p.uncheck("[name=keys]");
-    await click("save");
-    await p.keyboard.press("F3");
-    assert.equal(await p.locator("#roster").count(), 0);
-    await click("gear");
-    await p.check("[name=keys]");
-    await click("save");
-    console.log(
-      "PASS поле, курсор, флаги, 52 участника, перезапуск, отключение клавиш",
-    );
-    await soloSetup();
-    await p.waitForTimeout(540);
-    await shot("alarm");
-    await click("talk");
-    await p.locator("#roster button").last().click();
-    await click("done");
-    await p.waitForSelector("#clock", { state: "detached" });
-    await p.locator(".person").click();
-    await change("A3");
-    await move("A3");
-    await p.waitForSelector("#clock");
-    await click("join");
-    await p.locator(".person").click();
-    assert.equal(await p.locator("#cursor .dig").count(), 1);
-    await move("A4");
-    await move("D4");
-    await change("A3");
-    await move("A3");
-    await change("A3");
-    await move("A3");
-    await p.waitForSelector("#nextField");
-    await shot("/tmp/soloViewer");
-    await click("finish");
-    await p.waitForSelector("#roll");
-    await shot("photo");
-    assert(!(await p.innerText(".photo")).includes("Пельмень"));
-    await click("skip");
-    await click("again");
-    assert.equal(await p.locator(".person").count(), 0);
-    console.log(
-      "PASS набор, последняя попытка, спасение, победа, фото, титры, новая сессия",
-    );
-  }
-  if (!part || part === "solo") {
-    await soloSetup(30);
-    await p.waitForSelector(".grab");
-    await p.locator(".film").evaluate((el) => {
-      for (const a of el.getAnimations({ subtree: true })) {
-        a.pause();
-        a.currentTime = 835;
-      }
-    });
-    await shot("hand");
-    await p
-      .locator(".film")
-      .evaluate((el) =>
-        el.getAnimations({ subtree: true }).forEach((a) => a.play()),
-      );
-    await p.waitForSelector(".film", { state: "detached" });
-    await change("B4");
-    await move("B4");
-    await change("A4");
-    await move("A4");
-    await move("A3");
-    await move("D4");
-    await p.waitForSelector(".victory");
-    await p.waitForTimeout(1700);
-    await shot("alone");
-    assert.match(await p.innerText(".victory"), /Какой ценой/);
-    await soloSetup();
-    await click("close");
-    await p.waitForSelector(".film");
-    await p.waitForSelector(".film", { state: "detached" });
-    await move("B4");
-    await p.waitForSelector(".take");
-    await p.waitForTimeout(680);
-    await shot("defeat");
-    await p.waitForSelector("#roll");
-    await click("skip");
-    console.log(
-      "PASS таймер, рука, безопасные флаги стримера, победа и поражение",
-    );
-  }
-  if (!part || part === "chat") {
+    assert.match(await p.innerText("#options"), /20%/);
+  } else if (part === "special") {
     await local();
-    await configure(4, 3, 1);
-    await pick("Пиксель");
-    await move("A1");
-    await move("B3");
-    await pick("Котик228");
-    await move("A3");
-    await move("A4");
-    await move("D4");
-    await p.waitForSelector(".victory");
-    await shot("final");
-    await click("nextField");
-    assert.equal(await p.locator(".person").count(), 11);
+    await configure(4, 3, "1");
     await click("chat");
-    await p.locator("#roster button").filter({ hasText: "!play" }).click();
-    await click("done");
-    assert.equal(await p.locator(".person").count(), 12);
-    assert.equal(await p.locator(".person .crawl").count(), 1);
-    await pick("Пиксель");
+    await click("empty");
+    await click("one");
+    await click("close");
+    await click("start");
+    await pick("Лис");
     await move("A1");
-    await cell("B3").hover();
-    await shot("/tmp/teeth");
-    await twitchFlow();
-  }
+    for (let i = 0; i < 5; i++) {
+      await putPin("A3");
+      if (i >= 2 && i < 4) {
+        await visible(".urgent");
+        await p.keyboard.press("F3");
+        await p.fill("#nick", "Лис");
+        await click("send");
+        await click("close");
+        await visible(".counting");
+        await click("finishRecruit");
+        await pick("Лис");
+      }
+      if (i < 4) await putPin("A3");
+    }
+    await visible(".wood");
+    await visible(".urgent");
+    await click("rescue");
+    await click("finishRecruit");
+    await wait(970);
+    await shot("wood");
+    assert.equal(await p.locator(".wooden.idle").count(), 6);
+    assert(
+      await p.locator(".vacant > .tag span").evaluateAll(
+        (labels) =>
+          labels.length > 0 && labels.every((s) => s.scrollWidth <= s.clientWidth),
+      ),
+    );
+  } else if (part === "stories") {
+    // Render the rare endings directly using the same game and scene modules as the app.
+    await local();
+    await p.evaluate(async () => {
+      const { Game, defaults, Toy } = await import("/game.ts");
+      const { story, trade, album } = await import("/ending.ts");
+      const game = new Game(["Ося", "Лис", "Шов"], {
+        ...defaults,
+        size: 4,
+        mines: 3,
+        seed: "1",
+      });
+      for (let n = 0; n < 13; n++) {
+        if (n) game.start();
+        for (const i of [0, 8, 12, 15]) game.act(i, game.people[0]);
+      }
+      if (!game.offer) throw Error("Offer missing");
+      function collective() {
+        game.outcome = "collective";
+        game.chat.toy = new Toy(19, 18, 0);
+        game.mode = "chat";
+        story(game, "", () =>
+          album(
+            game,
+            "",
+            () => {},
+            () => {},
+          ),
+        );
+      }
+      function offer() {
+        trade(game, "", () => story(game, "", offer), collective);
+      }
+      offer();
+    });
+    await visible("#exchange");
+    await shot("offer");
+    await click("exchange");
+    await visible(".ending.exchange");
+    await wait(1900);
+    await shot("exchange");
+    await click("album");
+    await visible(".trade .trophy");
+    await click("refuse");
+    await visible(".collective");
+    await wait(1400);
+    await shot("collective");
+    await click("album");
+    await visible(".album .photo");
+    await wait(390);
+    await shot("dance");
+  } else throw Error("unknown suite");
   assert.deepEqual(errors, []);
+  console.log("PASS", part ?? "crew");
 } catch (e) {
-  await shot("/tmp/failure");
+  console.error(errors);
+  await shot("/tmp/fail");
   throw e;
 } finally {
-  console.log("Ошибки браузера", errors);
   await browser.close();
   await vite.close();
 }

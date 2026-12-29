@@ -3,47 +3,67 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Чат, разминируй!</title>
-    <link rel="icon" href="data:," />
+    <title>До последней нитки</title>
+    <link rel="icon" href="/art/kit7.webp" />
+    <link rel="preload" href="/art/desk.webp" as="image" />
+    <link rel="preload" href="/art/room.webp" as="image" />
   </head>
   <body>
     <main id="stage">
-      <header>
-        <span id="brand"></span><span id="channel"></span
-        ><button id="sound" title="Звук"></button
-        ><button id="full" title="Полный экран"></button
-        ><button id="gear" title="Настройки"></button>
-      </header>
-      <section id="board" class="raised">
-        <div id="bar" class="inset">
-          <div id="mines" class="inset count" title="Осталось флагов"></div>
-          <button id="avatar" title="Настройки"></button>
-          <div id="crew" class="inset count"></div>
+      <section id="shop">
+        <div id="room"></div>
+        <div id="lurkers"></div>
+        <div id="light"></div>
+
+        <div id="mines" class="counter" title="Осталось булавок"></div>
+        <button id="avatar" title="Настройки"></button>
+        <div id="crew" class="counter"></div>
+        <section id="grid" aria-label="Поле"></section>
+        <div id="patterns"></div>
+        <div id="route"></div>
+        <div id="cabinet"></div>
+        <div id="reserve">
+          <h1 id="sign">Резерв</h1>
+          <button id="invite" title="Чат">!play</button>
         </div>
-        <div class="inset" id="grid"></div>
-      </section>
-      <section id="reserve">
-        <h1>Резерв</h1>
-        <div id="invite">!play</div>
-        <div id="cards"></div>
-        <div id="pages"></div>
+        <section id="cards" aria-label="Игрушки"></section>
+        <div id="jar"></div>
+        <div id="event"></div>
+        <div id="tools">
+          <button id="rip" title="Распарыватель · ЛКМ"></button
+          ><button id="pin" title="Булавка · ПКМ"></button>
+        </div>
+        <div id="lever"></div>
         <nav>
-          <button id="chat" title="Симулятор чата"></button>
-          <button id="restart" title="Новое поле"></button>
-          <button id="dice" title="Случайный зритель"></button>
-          <button id="end" title="Завершить сессию"></button>
-          <button id="help" title="Справка"></button>
-          <button id="twitch" title="Подключение Twitch"></button>
+          <button id="sound" title="Звук"></button
+          ><button id="dice" title="Случайный зритель"></button>
+          <button id="gear" title="Настройки"></button
+          ><button id="help" title="Инструкция"></button>
+          <button id="chat" title="Симулятор чата"></button
+          ><button id="restart" title="Перезапуск"></button>
+          <button id="end" title="Завершить смену"></button>
         </nav>
+        <button id="twitch" title="Сменить канал">
+          <span id="channel"></span>
+        </button>
+        <button id="title" title="Полный экран">До последней нитки</button>
+        <div id="exposure" aria-hidden="true"></div>
+        <div id="followLight" aria-hidden="true"></div>
+        <div id="cursor" hidden></div>
+        <div id="bubbles"></div>
+        <div id="effect"></div>
       </section>
-      <div id="cursor"></div>
-      <div id="effect"></div>
-      <div id="bubbles"></div>
       <div id="alarm"></div>
       <div id="scene"></div>
       <div id="modal"></div>
-      <div id="toast"></div>
+      <div id="atmosphere" aria-hidden="true">
+        <canvas id="amber"></canvas>
+        <canvas id="moon"></canvas>
+        <div id="dust"></div>
+      </div>
+      <div role="status" id="toast"></div>
     </main>
+    <button id="turnScreen" hidden>↻ Развернуть игру</button>
     <script type="module" src="/main.ts"></script>
   </body>
 </html>

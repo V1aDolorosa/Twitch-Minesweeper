@@ -1,0 +1,905 @@
+/* The two lamps, the cold fill reflected by the needle and the dust are
+   separate composited planes. Nothing here changes the board hit targets. */
+#atmosphere,
+#exposure,
+#followLight,
+.flare,
+.overture {
+  position: absolute;
+  pointer-events: none;
+}
+#atmosphere {
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+}
+#atmosphere.front {
+  z-index: 25;
+}
+#atmosphere canvas {
+  position: absolute;
+  width: 736px;
+  height: 710px;
+  transform-origin: 18% 0;
+  transition: opacity 1.25s;
+}
+#amber {
+  left: -7px;
+  top: 66px;
+  opacity: calc(0.91 - var(--dark) * 0.74);
+}
+#moon {
+  right: -69px;
+  top: -48px;
+  scale: -1 1;
+  opacity: calc(0.85 + var(--dark) * 0.12);
+}
+.front #amber {
+  left: -114px;
+  top: 366px;
+  opacity: 0.38;
+}
+.front #moon {
+  right: 565px;
+  top: 49px;
+  opacity: 0.6;
+}
+#dust {
+  position: absolute;
+  opacity: 1;
+}
+#dust i {
+  width: var(--size);
+  height: var(--size);
+  background: var(--tint);
+  box-shadow: 0 0 7px var(--tint);
+  animation-name: mote;
+  will-change: transform, opacity;
+}
+@keyframes mote {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.38;
+  }
+  34% {
+    transform: translate(23px, 58px);
+    opacity: 0.9;
+  }
+  51% {
+    opacity: 0.2;
+  }
+  69% {
+    transform: translate(-9px, 127px);
+    opacity: 0.76;
+  }
+  100% {
+    transform: translate(var(--travel), 201px);
+  }
+}
+#exposure {
+  inset: 0;
+  z-index: 6;
+  background:
+    radial-gradient(
+      ellipse 58% 98% at 37% 37%,
+      transparent 37%,
+      #02041217 71%,
+      #02040e3b 117%
+    ),
+    linear-gradient(158deg, #ffbe4107 8%, #0409191f 71%, #1236541c);
+}
+#exposure:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 31% 51%,
+    #05122b11 13%,
+    #0411253d 56%,
+    #02010c99 110%
+  );
+  opacity: var(--dark);
+  transition: opacity 1.4s;
+}
+#followLight {
+  width: 355px;
+  height: 355px;
+  left: -177px;
+  top: -177px;
+  z-index: 7;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    #ffe1a030,
+    #ffb64914 28%,
+    transparent 68%
+  );
+  transition: opacity 0.3s;
+  will-change: transform;
+}
+#shop:has(#grid:hover, #cards .person:hover) #followLight {
+  opacity: 1;
+}
+#shop:has(#lever:not(:empty)) #followLight {
+  opacity: 0;
+}
+#shop:has(#cursor.gold) #followLight {
+  opacity: 1;
+}
+.flare {
+  width: 592px;
+  height: 592px;
+  translate: -50% -50%;
+  background: radial-gradient(
+    circle,
+    #fff7c5 2%,
+    #ffcf72af 9%,
+    #e95f1845 27%,
+    #c43c0e12 48%,
+    transparent 69%
+  );
+}
+.flare:after {
+  content: "";
+  position: absolute;
+  inset: 48% 6%;
+  background: radial-gradient(ellipse, #fff4b1, #ffb55d7a 14%, transparent 70%);
+}
+#effect .impact b {
+  border: 0;
+  background: radial-gradient(
+    circle,
+    transparent 43%,
+    #fff1bd24 54%,
+    #ffbc686b 56%,
+    transparent 58%
+  );
+}
+#effect .impact i {
+  animation-duration: 0.25s;
+}
+#room:before {
+  filter: brightness(0.47) saturate(0.37) hue-rotate(-14deg);
+}
+#stage[data-mood="3"] #room {
+  animation: dying 11s linear infinite;
+}
+@keyframes dying {
+  0%,
+  65%,
+  70%,
+  77%,
+  100% {
+    opacity: 1;
+  }
+  68%,
+  74% {
+    opacity: 0.66;
+  }
+}
+#shop::before {
+  content: "";
+  position: absolute;
+  left: -83px;
+  top: -113px;
+  width: 411px;
+  height: 406px;
+  border-radius: 50%;
+  z-index: 7;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse,
+    #ffe99f65 0,
+    #ff9b2336 21%,
+    transparent 68%
+  );
+  animation: wick 4.37s linear infinite;
+  opacity: calc(1 - var(--dark));
+}
+@keyframes wick {
+  0%,
+  19%,
+  42%,
+  91%,
+  100% {
+    transform: scale(1);
+  }
+  26%,
+  79% {
+    transform: scale(0.89);
+  }
+  29%,
+  62% {
+    transform: scale(1.12);
+  }
+}
+
+/* Employment contract */
+#modal.intro {
+  background: #08090a url(/art/desk.webp) center/cover;
+}
+#stage:has(.intro:not(:empty)) #shop {
+  visibility: hidden;
+}
+.overture {
+  inset: 0;
+  background: radial-gradient(
+    ellipse 90% 86% at 32% 44%,
+    transparent 42%,
+    #03030a61 80%,
+    #050509cf
+  );
+}
+.overture:before {
+  content: "";
+  position: absolute;
+  width: 492px;
+  height: 563px;
+  left: -225px;
+  top: 119px;
+  background: radial-gradient(
+    ellipse,
+    #ffba4a4f,
+    #fe9e1728 30%,
+    transparent 69%
+  );
+  animation: wick 2.5s linear infinite;
+}
+.overture:after {
+  content: "";
+  position: absolute;
+  width: 40px;
+  height: 100px;
+  left: 783px;
+  top: 179px;
+  background: radial-gradient(ellipse, #fffad699, transparent 66%);
+  rotate: 17deg;
+  animation: needleLight 7.7s ease-in-out infinite;
+}
+@keyframes needleLight {
+  0%,
+  34%,
+  72%,
+  100% {
+    opacity: 0;
+    translate: 37px -127px;
+  }
+  43% {
+    opacity: 0.96;
+  }
+  58%,
+  71% {
+    opacity: 0;
+    translate: -56px 192px;
+  }
+}
+.marque {
+  position: absolute;
+  left: 85px;
+  top: 39px;
+  width: 670px;
+  animation: appearTitle 1.3s cubic-bezier(0.13, 0.79, 0.28, 1) both;
+}
+.marque .logo {
+  display: block;
+  position: static;
+  rotate: 0deg;
+  width: 100%;
+  filter: drop-shadow(0 6px 8px #000);
+  animation: none;
+}
+@keyframes appearTitle {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.03);
+  }
+}
+.intro .paper,
+.login .paper {
+  width: 606px;
+  height: 733px;
+  left: auto;
+  top: auto;
+  padding: 95px 82px 65px;
+  background-image: url(/art/contract.webp);
+  filter: drop-shadow(0 25px 27px #000e);
+}
+#modal.intro .paper {
+  position: absolute;
+  top: 135px;
+  left: 964px;
+  rotate: 2.9deg;
+  animation: paperCast 0.59s cubic-bezier(0.22, 0.78, 0.28, 1) both;
+}
+@keyframes paperCast {
+  from {
+    transform: perspective(900px) translate3d(38px, -103px, 85px)
+      rotateX(-13deg) rotate(6deg);
+    opacity: 0;
+  }
+  67% {
+    transform: perspective(900px) translate3d(-5px, 7px, 0) rotateX(2deg)
+      rotate(-1deg);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+#modal.intro.signed .paper {
+  animation: ink 0.55s ease-out both;
+}
+@keyframes ink {
+  23% {
+    transform: scale(0.98) rotate(-1deg);
+  }
+  32%,
+  65% {
+    transform: none;
+  }
+  100% {
+    transform: translateY(56px) rotate(5deg);
+    opacity: 0;
+  }
+}
+#modal.intro.signed .logo {
+  animation: unwind 0.58s ease-in both;
+}
+.intro h2,
+.login h2 {
+  text-transform: uppercase;
+  font-size: 57px;
+  letter-spacing: 1.9px;
+  color: #331c14;
+}
+#apply {
+  margin: 34px 9px 33px;
+}
+#apply input#login {
+  background-color: #ecdaa32e;
+  border-bottom: 2px solid #573220;
+}
+#apply #error {
+  font-size: 23px;
+  min-height: 52px;
+}
+#apply #connect {
+  font-size: 35px;
+  letter-spacing: 0.6px;
+}
+#apply .local {
+  margin-top: 16px;
+  font-size: 29px;
+}
+.intro .fineprint,
+.login .fineprint {
+  color: #4d2d1f;
+}
+.paper {
+  filter: drop-shadow(0 14px 24px #0009);
+}
+
+/* Relief on the board, brass and hand-set type */
+#grid {
+  background: #090a0e;
+}
+#grid .closed:before {
+  inset: 1%;
+  border-radius: 9%;
+}
+#grid .closed:not(:hover):not(.mirror):before {
+  box-shadow: 0 4px 4px #020304;
+}
+.cell:not(.closed, .crater, .black) {
+  background-image:
+    linear-gradient(144deg, #fff2d84f, #ffe3af13), url(/art/open.webp);
+  background-size:
+    100% 100%,
+    104% 105%;
+  box-shadow: inset 0 2px 5px #2b1a0c54;
+}
+#grid .cell strong {
+  text-shadow:
+    0 1px 1px #ffeacc,
+    0 -1px 1px #241108bd;
+}
+.cell.closed:hover:before,
+.cell.closed.mirror:before {
+  outline: 2px solid #ffde97;
+  filter: brightness(1.52);
+  box-shadow:
+    inset 0 0 17px #ffb445a8,
+    0 0 9px #ffd270;
+}
+#grid .closed:active:before {
+  translate: 0 3px;
+}
+.cell.crater {
+  background-size: 105% 105%;
+}
+#grid .black em {
+  color: #edcd97;
+  text-shadow: 0 0 14px #db5e2a;
+}
+#grid .body {
+  filter: brightness(0.91) grayscale(0.4) drop-shadow(3px 6px 3px #0b0505b0);
+}
+.counter {
+  color: #ffe0a1;
+  gap: 9px;
+  top: 59px;
+}
+.counter b {
+  padding: 1px 3px 4px;
+  background: linear-gradient(
+    #281f18,
+    #0c090a 48%,
+    #030201 50%,
+    #1f1614 51%,
+    #110c0c
+  );
+  box-shadow:
+    0 0 0 1px #7851307a,
+    inset 0 2px 10px #030202;
+}
+.counter svg,
+.counter img {
+  filter: sepia(0.48) drop-shadow(0 0 7px #ffa24745);
+}
+#avatar {
+  left: 458px;
+  top: 32px;
+}
+#avatar img:not(.up) {
+  box-shadow:
+    0 0 0 3px #724627,
+    0 0 11px 4px #100704;
+}
+.photoFace .localFace {
+  background-position: 29.2% 4.5%;
+  background-size: 1432% auto;
+}
+#sign,
+#stage[data-mood="3"] #sign {
+  width: 333px;
+  height: 76px;
+  margin-top: 17px;
+  rotate: 0deg;
+  background: radial-gradient(ellipse, #120b08d7 22%, transparent 72%);
+  color: #ffe5b6;
+  font-size: 47px;
+  letter-spacing: 6px;
+  text-shadow:
+    0 3px 4px #0f0300,
+    0 0 12px #1e0602;
+  filter: drop-shadow(0 2px 2px #000);
+}
+#invite {
+  height: 58px;
+  width: 132px;
+  right: 36px;
+  font-size: 37px;
+  top: 31px;
+  rotate: 4deg;
+}
+#cards .person > .tag {
+  width: 94%;
+  left: 3%;
+  height: 43px;
+  bottom: 6px;
+  font-size: 29px;
+  color: #2c170b;
+  filter: drop-shadow(1px 5px 3px #000a) saturate(0.6) brightness(0.91);
+}
+#cards .person:nth-child(odd) > .tag {
+  rotate: -1.6deg;
+}
+#cards .person:nth-child(3n) > .tag {
+  rotate: 1.3deg;
+}
+#cards .person[data-row="2"] > .tag {
+  bottom: -4px;
+  width: 98%;
+  left: 1%;
+  font-size: 25px;
+}
+#cards .person[data-row="2"] .doll {
+  bottom: 30px;
+}
+#cards .person.vacant > .tag {
+  font-size: 23px;
+  padding-inline: 6%;
+}
+#cards .person.vacant[data-row="2"] > .tag {
+  font-size: 20px;
+}
+#cards .person:is(.picked, .speaking, :has(.wave)) > .tag {
+  color: #781e0b;
+  filter: brightness(1.24) drop-shadow(0 0 10px #ef942d);
+}
+#cards .person.speaking > .tag {
+  color: #8e0c00;
+}
+#title {
+  font-size: 36px;
+  background: radial-gradient(
+    ellipse,
+    #0d0705 28%,
+    #0c0605de 53%,
+    transparent 71%
+  );
+  text-shadow:
+    0 0 5px #0f0906,
+    0 1px 5px #000;
+  color: #f6d89a;
+}
+nav {
+  gap: 9px;
+  top: 792px;
+  left: 940px;
+}
+nav button,
+#tools button {
+  background: url(/art/bronze.webp) center/100% 100%;
+  box-shadow: 0 6px 6px #000c;
+  border-radius: 5px;
+  width: 72px;
+  height: 72px;
+}
+nav svg {
+  width: 39px;
+  height: 39px;
+  filter: invert(89%) sepia(50%) saturate(265%) drop-shadow(0 3px 1px #000);
+}
+nav svg [fill="white"] {
+  fill: transparent;
+}
+nav svg.chat [fill="white"] {
+  fill: none;
+}
+#tools img {
+  height: 66px;
+  filter: drop-shadow(0 0 3px #ffb35583);
+}
+#tools {
+  left: 7px;
+  top: 185px;
+}
+#tools .chosen {
+  box-shadow: 0 0 14px 2px #ff9716b5;
+  outline: 2px solid #ffcf77;
+}
+#twitch {
+  left: 1491px;
+  top: 798px;
+  background: #0c0607c9;
+  height: 58px;
+  color: #fbe3b9;
+  border: 1px solid #886848;
+  border-radius: 5px;
+}
+#lever {
+  background: radial-gradient(ellipse, #02050bed 10%, #02050b83 58%, #0803033b);
+}
+#start .tag {
+  font-size: 43px;
+  width: 440px;
+  height: 95px;
+}
+#start img {
+  height: 222px;
+  margin-bottom: 10px;
+  transform-origin: 50% 80%;
+}
+#start:hover img {
+  transform: perspective(500px) rotateX(-8deg) translateY(4px);
+}
+#start small {
+  font-size: 30px;
+}
+#queue .machine {
+  height: 75%;
+  bottom: 12%;
+  width: 96%;
+  left: 3%;
+}
+#queue .glass {
+  height: 92%;
+  top: 1%;
+}
+#queue .soul {
+  filter: grayscale(1) brightness(1.5) drop-shadow(0 0 6px #e8f7ff);
+}
+#cursor .doll {
+  filter: drop-shadow(6px 10px 5px #04020ac2);
+}
+#cursor .string {
+  color: #e0241a;
+}
+#cursor .tag {
+  filter: drop-shadow(1px 5px 3px #13080884) saturate(0.76);
+}
+#cursor:after {
+  inset: -6px;
+  border: 2px solid #fff8c8;
+  box-shadow:
+    0 0 1px 1px #31150c,
+    0 0 8px 2px #f6890c;
+}
+#cursor .tool {
+  filter: drop-shadow(2px 3px 2px #07040b) drop-shadow(0 0 1px #fff2c4);
+}
+#cursor.reading:not(.hit) .tag {
+  opacity: 0.43;
+}
+#grid.using .cell strong,
+#grid.using .cell em {
+  z-index: 13;
+}
+#grid.using .cell strong {
+  -webkit-text-stroke: 0.035em #e4c593;
+}
+
+/* Bespoke costumes, weighted stance and armature */
+.cloth .head,
+.wooden .head {
+  width: var(--skull, 62%);
+  height: auto;
+  aspect-ratio: 1;
+  left: calc((100% - var(--skull, 62%)) / 2);
+  bottom: 40%;
+  transform-origin: 50% 89%;
+}
+.cloth .face,
+.wooden .face {
+  display: block;
+}
+.cloth .trunk {
+  width: var(--coat, 42%);
+  left: calc((100% - var(--coat, 42%)) / 2);
+  height: 41%;
+  top: 49%;
+}
+.cloth .leftArm {
+  left: 28.5%;
+  top: 55%;
+}
+.cloth .rightArm {
+  left: 59.5%;
+  top: 55%;
+}
+.cloth.idle :is(.rightLeg, .leftLeg) {
+  height: 24%;
+  width: 14%;
+}
+.person .doll {
+  height: 165px;
+  opacity: 1;
+  bottom: 39px;
+}
+.person .doll:after {
+  background: radial-gradient(
+    ellipse,
+    #050208 5%,
+    #0c0307de 31%,
+    transparent 69%
+  );
+  inset: 79% 0 -4%;
+}
+.person .doll {
+  transition:
+    translate 0.26s cubic-bezier(0.21, 0.76, 0.25, 1.33),
+    scale 0.23s,
+    opacity 0.24s;
+}
+.person .doll:before {
+  content: "";
+  position: absolute;
+  inset: 10% 7% 0 -1%;
+  z-index: -1;
+  background: radial-gradient(ellipse, #000c 14%, transparent 70%);
+}
+.person:hover .doll,
+.person .wave {
+  filter: drop-shadow(0 0 6px #ffce7c92);
+}
+.person:hover {
+  z-index: 9;
+}
+.person:not(.picked):hover .doll {
+  scale: 1.065;
+  translate: -50% -7px;
+}
+.person[data-row="2"] .doll {
+  height: 160px;
+}
+.person .head {
+  animation-duration: var(--breath);
+}
+.person .wooden .head {
+  animation-timing-function: steps(5);
+}
+.person .wooden .rig {
+  --breath: 5s;
+}
+.kind0 {
+  --skull: 65%;
+  --limb: saturate(0.43) brightness(0.9);
+}
+.kind1 {
+  --skull: 62%;
+  --coat: 44%;
+}
+.kind2 {
+  --skull: 63%;
+  --coat: 39%;
+  --limb: grayscale(0.78) brightness(0.58);
+}
+.kind3 {
+  --skull: 58%;
+  --coat: 46%;
+  --limb: sepia(0.4) saturate(0.78);
+}
+.kind4 {
+  --skull: 68%;
+  --coat: 43%;
+  --limb: saturate(0.5);
+}
+.kind5 {
+  --skull: 62%;
+  --coat: 47%;
+  --limb: sepia(0.6) brightness(0.78);
+}
+.kind6 {
+  --skull: 69%;
+  --coat: 44%;
+  --limb: saturate(0.28) brightness(1.33);
+}
+.kind7 {
+  --skull: 59%;
+  --coat: 48%;
+  --limb: hue-rotate(57deg) saturate(0.6) brightness(0.78);
+}
+.kind8 {
+  --skull: 57%;
+  --coat: 50%;
+  --limb: hue-rotate(-27deg) saturate(0.72);
+}
+.kind9 {
+  --skull: 64%;
+  --coat: 43%;
+  --limb: hue-rotate(247deg) saturate(0.61) brightness(0.72);
+}
+.kind10 {
+  --skull: 64%;
+  --coat: 45%;
+  --limb: grayscale(0.91) brightness(0.46);
+}
+.kind11 {
+  --skull: 64%;
+  --coat: 48%;
+  --limb: hue-rotate(204deg) saturate(0.42) brightness(0.48);
+}
+.kind12 {
+  --skull: 62%;
+}
+.kind13 {
+  --skull: 60%;
+}
+.kind14 {
+  --skull: 66%;
+}
+.kind15 {
+  --skull: 61%;
+}
+.kind16 {
+  --skull: 68%;
+}
+.kind17 {
+  --skull: 56%;
+}
+.cloth .part:not(.trunk),
+.fragment {
+  filter: var(--limb, none);
+}
+.cloth .eye {
+  background: radial-gradient(circle at 42% 34%, #fff6df, #deb88f 64%, #985826);
+  box-shadow: inset 0 0 3px #27120d;
+}
+.cloth .eye:before {
+  inset: 31%;
+}
+.kind2 .eye,
+.kind9 .eye {
+  background: radial-gradient(ellipse, #fbce5e, #a35f18);
+}
+.kind2 .eye:before {
+  inset: 17% 38%;
+}
+#stage .person .head .eye:after {
+  background: linear-gradient(#341c16, #644335);
+}
+#stage[data-mood="3"] .person .doll {
+  opacity: 0.94;
+  filter: saturate(0.56);
+}
+#stage:is([data-mood="2"], [data-mood="3"]) .person:hover .doll {
+  scale: 0.95;
+  translate: -54% 6px;
+}
+#stage[data-mood="3"] .person .eye:before {
+  inset: 23%;
+}
+#stage[data-mood="3"] .person .eye {
+  box-shadow: 0 0 6px #fbcd89;
+}
+#stage .person.vacant .doll {
+  filter: grayscale(0.95);
+}
+@media (prefers-reduced-motion: reduce) {
+  #followLight,
+  #dust {
+    display: none;
+  }
+}
+
+.embers {
+  position: absolute;
+  pointer-events: none;
+}
+#mines svg {
+  stroke: #ffcf86;
+}
+#mines svg circle {
+  fill: #452c18;
+}
+#mines svg path {
+  stroke: #ffcf86;
+}
+#cards .person .trunk {
+  background: radial-gradient(ellipse, #160a05, transparent 67%);
+}
+.doll.cloth .face {
+  filter: drop-shadow(0 4px 2px #0c0505ad);
+}
+.kind2.cloth .face,
+.kind10.cloth .face,
+.kind11.cloth .face {
+  filter: brightness(1.26) drop-shadow(0 3px 2px #030207);
+}
+#stage:not([data-mood="0"]) #avatar:empty::before {
+  content: "";
+  position: absolute;
+  top: 34%;
+  left: 15%;
+  width: 16%;
+  aspect-ratio: 1;
+  opacity: var(--dark);
+  transition: opacity 1.6s;
+  background: radial-gradient(
+    #fff8c8,
+    #fc4a17 21%,
+    #a5010867 43%,
+    transparent 70%
+  );
+  border-radius: 50%;
+  box-shadow: 0 0 17px #ef2304;
+  animation: wick 4s infinite;
+}
+#scene .wall:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 16%,
+    #08091680 72%,
+    #03050ac4
+  );
+}
+#scene .protagonist .doll {
+  filter: drop-shadow(0 12px 12px #090304ce);
+}
